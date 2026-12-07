@@ -42,13 +42,27 @@ test('every app in platform.json has a nginx route with its own port', () => {
 });
 
 function composeConfig() {
-  const env = path.join(os.tmpdir(), `saas-platform-test-${process.pid}.env`);
+  // `docker compose config` refuses to run when an env_file does not exist, and a fresh clone (or CI) has no .state/ yet. The content of those
+  // files does not matter to `config`, so every env file compose.yml names is created empty in a throwaway state folder.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saas-platform-test-'));
+  const stateDir = path.join(dir, 'state');
+  fs.mkdirSync(path.join(stateDir, 'env'), { recursive: true });
+  const composeText = fs.readFileSync(path.join(ROOT, 'compose.yml'), 'utf8');
+  for (const m of composeText.matchAll(/\/env\/([a-z0-9-]+\.env)/g)) fs.writeFileSync(path.join(stateDir, 'env', m[1]), '');
+  const env = path.join(dir, 'test.env');
   fs.writeFileSync(env, ['POSTGRES_PASSWORD=x', 'EDAMS_APP_DB_PASSWORD=x', 'VALKEY_PASSWORD=x', 'MINIO_ROOT_PASSWORD=x', 'PUBLIC_HOST=portal.test'].join('\n'));
-  const r = spawnSync('docker', ['compose', '--env-file', env, 'config', '--format', 'json'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
-  fs.rmSync(env, { force: true });
+  const r = spawnSync('docker', ['compose', '--env-file', env, 'config', '--format', 'json'], {
+    cwd: ROOT, encoding: 'utf8', windowsHide: true, env: { ...process.env, STATE_DIR: stateDir },
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
   return r.status === 0 ? JSON.parse(r.stdout) : null;
 }
 const cfg = composeConfig();
+
+// On a developer machine without Docker the compose checks are skipped and say so. In CI they must run: a skipped check there is a silent hole.
+test('the compose checks run in CI (they may only be skipped on a machine without Docker)', () => {
+  if (process.env.CI) assert.ok(cfg, 'docker compose config failed in CI, so the five compose checks below would have been skipped');
+});
 
 test('compose.yml is valid and defines the three systems, the apps and the entry', { skip: cfg ? false : 'docker is not available' }, () => {
   const names = Object.keys(cfg.services);
