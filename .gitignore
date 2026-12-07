@@ -10,6 +10,7 @@ node_modules/
 /sso-saas/
 /dms-saas/
 /gms-saas/
+/dcc-saas/
 /apps/*/
 /*.old-history/
 

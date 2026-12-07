@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ROOT, platform } from '../scripts/lib/platform.mjs';
 
-const SKIP_DIRS = new Set(['node_modules', '.state', '.git', 'sso-saas', 'dms-saas', 'gms-saas', 'apps']);
+const SKIP_DIRS = new Set(['node_modules', '.state', '.git', 'sso-saas', 'dms-saas', 'gms-saas', 'dcc-saas', 'apps']);
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
