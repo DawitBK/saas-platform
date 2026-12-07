@@ -69,6 +69,7 @@ The identity provider's console decides, for every application that signs in thr
 | `platform.json` | Which repositories, internal ports, databases and apps. The one place for these facts. |
 | `.env` (not in git) | This machine's settings: public addresses, host ports. `.env.example` explains each one. |
 | `.state/` (not in git) | Generated secrets, env files, the owner key, backups. Back it up; without it the data cannot be read. |
+| `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md): what runs, how a request travels, what is published, what recovers, and the decisions with their costs. [RUNBOOK.md](docs/RUNBOOK.md): everyday operation and what to do when something breaks. |
 | `docker/` | The entry's nginx template, the database init script, the operator-tools image. |
 | `scripts/` | The commands above. `scripts/container/` holds scripts that run inside a service's container. |
 | `sso-saas/`, `dms-saas/`, `gms-saas/`, `apps/*` (not in this repo) | Each system and app is its own repository, cloned here by `setup`. |
