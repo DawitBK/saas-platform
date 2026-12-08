@@ -38,6 +38,7 @@ server {
   set $sso_gateway http://sso:4200;
   set $gms_api     http://gms:7200;
   set $dms_api     http://dms:7100;
+  set $dcc_web     http://dcc:7717;
   set $retail_api     http://retail:16101;
   set $library_api    http://library:16102;
   set $martronics_api http://martronics:16103;
@@ -88,6 +89,19 @@ server {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
     proxy_pass $dms_api;
+  }
+
+  # DCC (social media governance): its web part, and through it its API (/dcc/api is proxied by the web part to the API on the container's
+  # own loopback). The whole path is passed on unchanged, because the application is built to live under /dcc.
+  # The host is pinned to the public address, so DCC sees the same host whichever proxy (Vercel, the tunnel, a direct call) is in front, as for the
+  # identity provider's routes below.
+  location ~ ^/dcc(/|$) {
+    proxy_set_header Host ${PUBLIC_HOST};
+    proxy_set_header X-Forwarded-For $client_ip;
+    proxy_set_header X-Real-IP $client_ip;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_pass $dcc_web;
   }
 
   # The identity provider's own API, for the SSO frontend running somewhere else (Vercel). Only what the frontend itself

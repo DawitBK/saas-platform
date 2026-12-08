@@ -3,7 +3,7 @@
  * Puts the web parts on Vercel. The platform's data and servers stay on this machine; Vercel serves the pages and forwards API calls
  * to the tunnel.
  *
- *   npm run deploy:vercel -- portal                 the portal: one address for /sso /dms /gms, and the routing to this machine
+ *   npm run deploy:vercel -- portal                 the portal: one address for /sso /dms /gms /dcc, and the routing to this machine
  *   npm run deploy:vercel -- apps [--only a,b]      the four product apps' web parts
  *   npm run deploy:vercel -- frontends [--only x,y] the identity, guest and document systems' web parts (sso, gms, dms)
  *   add --dry-run to any of them to see what would be written and run, without doing it
@@ -120,6 +120,8 @@ function portal() {
     rewrites: [
       // The servers on this machine, through the tunnel (the specific paths first).
       { source: '/gms/__sso', destination: `${backend}/gms/__sso` },
+      // DCC: its web part and its API both run on this machine (one container), so the whole path goes through the tunnel.
+      { source: '/dcc/:path*', destination: `${backend}/dcc/:path*` },
       { source: '/dms/api/v1/:path*', destination: `${backend}/dms/api/v1/:path*` },
       // The socket.io browser client always asks for "<path>/" (with the slash), which a bare :path* pattern does not match.
       { source: '/dms/socket.io/', destination: `${backend}/dms/socket.io/` },
