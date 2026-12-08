@@ -10,7 +10,7 @@
 # and the whole repository: this one needs only psql and the three passwords below.
 set -eu
 
-: "${PGPASSWORD:?the database superuser password}"
+[ -n "${PGPASSWORD:-}" ] || { echo "provision-dcc: the database superuser login is not set" >&2; exit 1; }
 : "${DCC_OWNER_PASSWORD:?}"
 : "${DCC_APP_PASSWORD:?}"
 : "${DCC_DB_NAME:?}"

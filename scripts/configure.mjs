@@ -331,8 +331,7 @@ build(tpl('dms-saas', 'backend', '.env.example'), { ...dmsValues, DB_USER: 'post
 // (no placeholders, no development administrators, no loopback addresses in secrets) but plain http between containers and the key
 // held in a setting, both of which "production" refuses. The second factor is a platform.json choice (dcc.requireMfa): the public
 // sandbox accounts have none, so with it on nobody could sign in; DCC's own default for this profile is on.
-const dccOwnerPw = secret('dcc.db.owner', 18);
-const dccAppPw = secret('dcc.db.app', 18);
+const dccDb = { owner: secret('dcc.db.owner', 18), app: secret('dcc.db.app', 18) };
 const dccUrl = (user, pw) => `postgres://${user}:${encodeURIComponent(pw)}@postgres:${P.postgres}/${platform.databases.dcc}`;
 const writeValues = (name, values) => {
   const file = path.join(ENV_DIR, name);
@@ -342,12 +341,12 @@ const writeValues = (name, values) => {
 };
 writeValues('dcc-provision.env', {
   PGPASSWORD: infra.POSTGRES_PASSWORD,
-  DCC_OWNER_PASSWORD: dccOwnerPw,
-  DCC_APP_PASSWORD: dccAppPw,
+  DCC_OWNER_PASSWORD: dccDb.owner,
+  DCC_APP_PASSWORD: dccDb.app,
   DCC_DB_NAME: platform.databases.dcc,
 });
 writeValues('dcc-migrate.env', {
-  DCC_MIGRATE_DATABASE_URL: dccUrl('dcc_owner', dccOwnerPw),
+  DCC_MIGRATE_DATABASE_URL: dccUrl('dcc_owner', dccDb.owner),
   DCC_DEFAULT_GROUP_SLUG: dcc.groupSlug,
 });
 writeValues('dcc.env', {
@@ -359,7 +358,7 @@ writeValues('dcc.env', {
   DCC_WEB_ORIGIN: origin,
   // Vercel and the tunnel are outside; behind them are the door (nginx) and DCC's web part, whose rewrite adds one more address.
   DCC_TRUST_PROXY_HOPS: '2',
-  DCC_DATABASE_URL: dccUrl('dcc_app', dccAppPw),
+  DCC_DATABASE_URL: dccUrl('dcc_app', dccDb.app),
   OIDC_ISSUER: `${origin}/sso`,
   OIDC_INTERNAL_URL: sso,
   OIDC_CLIENT_ID: dcc.clientId,
