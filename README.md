@@ -1,15 +1,15 @@
 # SaaS platform
 
-One repository that runs the whole demo platform on one machine with Docker Compose: an identity provider, a document system, a guest system, four product apps and the database, cache and file storage behind them. Everything the platform needs is in this folder: settings, scripts, Docker setup, runbook. Nothing depends on any other project.
+One repository that runs the whole demo platform on one machine with Docker Compose: an identity provider, a document system, a guest system, a social media governance system (DCC), four product apps and the database, cache and file storage behind them. Everything the platform needs is in this folder: settings, scripts, Docker setup, runbook. Nothing depends on any other project.
 
 ```
-visitors ──► portal on Vercel (one address: /sso /dms /gms, and the four apps' own addresses)
+visitors ──► portal on Vercel (one address: /sso /dms /gms /dcc, and the four apps' own addresses)
                  │  web parts run on Vercel; API calls and sign-in go through the tunnel
                  ▼
           tunnel (Tailscale Funnel) ──► entry (nginx container, 127.0.0.1:ENTRY_PORT)
                                               │ routes by path, nothing else is exposed
           ┌───────────────┬───────────────┬──────┴───────┬───────────────────────────┐
-          sso (identity)  gms (guests)    dms (documents) retail · library · martronics · jobpilot (APIs)
+          sso (identity)  gms (guests)    dms (documents) dcc (governance)  retail · library · martronics · jobpilot (APIs)
           │               │               │ + dms-worker  │
           └───────────────┴───────┬───────┴───────────────┘
                      postgres 18 · valkey · minio  (+ nightly database backup)
@@ -19,7 +19,7 @@ visitors ──► portal on Vercel (one address: /sso /dms /gms, and the four a
 
 ```
 npm install
-npm run setup        # clones the three systems and the four apps, creates .env
+npm run setup        # clones the four systems and the four apps, creates .env
 # edit .env: PUBLIC_ORIGIN, BACKEND_ORIGIN, APP_WEB_ORIGINS, DEMO_PASSWORD
 npm run up           # configures, builds, migrates, starts everything and waits until it is healthy
 npm run status       # what runs and whether it answers
@@ -33,7 +33,7 @@ There are two ways to start it and they work together. By hand, `npm run up`. Or
 
 | Command | What it does |
 | --- | --- |
-| `npm run setup` | Clones the three systems and the four apps (branches in `platform.json`) and creates `.env`. Safe to repeat. |
+| `npm run setup` | Clones the four systems and the four apps (branches in `platform.json`) and creates `.env`. Safe to repeat. |
 | `npm run configure` | Writes `.state/` from `.env`: data-plane passwords, every secret (generated once, then kept), one env file per service. `up` runs it first. |
 | `npm run up` | Configure, build the images, run each system's migration, start everything, wait for health. |
 | `npm run down` / `restart` / `logs` | Stop, restart or follow the logs of the whole platform. `npm run restart -- sso` restarts one service. `down` also tells the watchdog (below) that the stop is on purpose; `up` clears that. |

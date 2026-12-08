@@ -15,11 +15,13 @@ flowchart LR
     entry --> sso["sso<br/>identity provider :7300<br/>gateway :4200"]
     entry --> gms["gms<br/>guest system :7200"]
     entry --> dms["dms<br/>document system :7100"]
+    entry --> dcc["dcc<br/>social media governance<br/>web :7717 (API on its own loopback)"]
     entry --> apps["retail :16101<br/>library :16102<br/>martronics :16103<br/>jobpilot :16104"]
     dms --- worker[dms-worker]
     sso --> pg[("postgres 18<br/>one database per system")]
     gms --> pg
     dms --> pg
+    dcc --> pg
     apps --> pg
     sso --> vk[("valkey")]
     gms --> vk
@@ -36,9 +38,10 @@ flowchart LR
 | `sso` | OpenID Connect identity provider, admin console, the launcher portal | the `sso-saas` edition (cloned by `npm run setup`) |
 | `gms` | Guest and visitor management | the `gms-saas` edition |
 | `dms` and `dms-worker` | Document management and its background worker | the `dms-saas` edition |
+| `dcc` | Social media governance (DCC): its API and its web part in one container, because the API listens on its own loopback only. Signs in through the identity provider as the client `dcc`; served under `/dcc` | the `dcc-saas` edition, built by `docker/dcc.Dockerfile` |
 | `retail`, `library`, `martronics`, `jobpilot` | Four product apps, each with its own database | their own repositories (`platform.json`, `apps`) |
 | `postgres`, `valkey`, `minio` | Database; cache and queue (the identity provider, the guest system and the document system wait for it to be healthy); object storage | public images, versions pinned in `compose.yml` |
-| `migrate-*` | One-shot jobs that apply each system's migrations before it starts | the same image as the system, `restart: 'no'` |
+| `migrate-*`, `provision-dcc` | One-shot jobs that apply each system's migrations before it starts (`provision-dcc` first creates DCC's database and its two roles) | the same image as the system, `restart: 'no'` |
 | `backup` | A dump of every database a minute after start and then every 24 hours; dumps older than `BACKUP_KEEP` days (default 7) are removed | `compose.yml` |
 | `entry` | The only door: nginx routing by path | `docker/entry/default.conf.template` |
 
@@ -52,6 +55,7 @@ flowchart LR
    - `/sso-backend/` forwards only an allow-list of identity-provider paths (`authorize`, `token`, `me`, `jwks`, `session`, `.well-known`, `bridge`, `portal`, `interaction`, `api/v1`, `health`); any other path under it is a 404;
    - `/gms/__sso` goes to the identity provider's gateway; `/api/` and `/socket.io/` go to the guest system;
    - `/dms/api/v1/` and `/dms/socket.io/` go to the document system;
+   - `/dcc/` goes to DCC's web part, which forwards `/dcc/api` to the API inside the same container;
    - `/app-api/<app>/api/v1/` goes to that app; any other path under `/app-api/` is a 404.
 4. Sign-in is delegated to the identity provider (OpenID Connect); the launcher portal and the apps send people there.
 

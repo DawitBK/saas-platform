@@ -40,6 +40,8 @@ fs.mkdirSync(path.join(STATE, 'backups'), { recursive: true });
 // ---------------------------------------------------------------------------------------------- secrets
 const secrets = fs.existsSync(SECRETS_FILE) ? JSON.parse(fs.readFileSync(SECRETS_FILE, 'utf8')) : {};
 const secret = (name, bytes = 32) => (secrets[name] ??= randomBytes(bytes).toString('base64url'));
+// A 32-byte key in standard base64 (DCC's encryption key is read in that form).
+const secretKey = (name) => (secrets[name] ??= randomBytes(32).toString('base64'));
 const rsa = () => {
   if (!secrets.rsa) {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -73,12 +75,14 @@ const licenceValues = trust ? { LICENSE_TRUST_PUBLIC_KEYS: trust } : {};
 // The product apps registered with the identity provider: client id and secret per app, carried over from the previous setup.
 const productFile = path.join(STATE, 'apps-sso.json');
 const productSso = fs.existsSync(productFile) ? JSON.parse(fs.readFileSync(productFile, 'utf8')) : null;
-// The roles the identity provider's console offers for each application it manages (platform.json): the four apps, and MOS when it is registered.
-// Seeded into the provider's role catalog at its start; roles added or renamed in the console afterwards are never overwritten.
+// The roles the identity provider's console offers for each application it manages (platform.json). The apps' and DCC's roles reach the provider's
+// role catalog through their client entries (PRODUCT_CLIENTS_JSON, below: added at its start, never overwritten once edited in the console). This
+// CLIENT_ROLES_JSON list is read by no provider build today; it is kept for MOS, whose roles still come from `npm run roles:backfill`.
 const rolesOf = (roles) => roles.map((r, i) => ({ name: r.name, display_name: r.label, sort_order: (i + 1) * 10 }));
 const clientRoles = {
   ...Object.fromEntries(Object.entries(platform.apps).filter(([, app]) => app.roles?.length).map(([key, app]) => [key, rolesOf(app.roles)])),
   ...(mosOrigin && platform.externalClients?.mos?.roles?.length ? { mos: rolesOf(platform.externalClients.mos.roles) } : {}),
+  ...(platform.dcc?.roles?.length ? { [platform.dcc.clientId]: rolesOf(platform.dcc.roles) } : {}),
 };
 
 // ---------------------------------------------------------------------------------------------- writing
@@ -135,10 +139,28 @@ const productClients = productSso
       const app = platform.apps[c.client_id];
       // Where the provider tells the app a person was signed out, and where it checks the app answers (the console's System page).
       return app
-        ? { ...c, backchannel_logout_uri: `http://${app.service}:${app.port}/api/v1/auth/backchannel-logout`, health_uri: `http://${app.service}:${app.port}/health/ready` }
+        ? { ...c, roles: (app.roles ?? []).map((r) => ({ name: r.name, label: r.label })), backchannel_logout_uri: `http://${app.service}:${app.port}/api/v1/auth/backchannel-logout`, health_uri: `http://${app.service}:${app.port}/health/ready` }
         : c;
     })
   : null;
+
+// DCC signs in through the identity provider like the product apps do, but it is built from its own edition, so its client and tile are
+// derived here from platform.json instead of being read from apps-sso.json. The provider reaches DCC's web part to tell it a person signed
+// out (DCC's API listens on its own container's loopback only; the web part forwards /dcc/api to it).
+const dcc = platform.dcc;
+const dccClient = {
+  client_id: dcc.clientId,
+  client_secret: secret('dcc.oidc'),
+  redirect_uris: [`${origin}${dcc.basePath}/api/auth/callback`],
+  // No trailing slash: the web part's own address for its home page is /dcc, and /dcc/ is only a redirect to it.
+  post_logout_redirect_uris: [`${origin}${dcc.basePath}`],
+  name: dcc.label,
+  // The roles the console offers for DCC. The provider adds them to its role catalog at its start (add-only), which is what lets a grant name one.
+  roles: dcc.roles.map((r) => ({ name: r.name, label: r.label })),
+  backchannel_logout_uri: `http://${dcc.service}:${P.dccWeb}${dcc.basePath}/api/auth/backchannel-logout`,
+};
+// The tile opens DCC's own sign-in route, so a person who already has an identity-provider session lands in DCC without another form.
+const dccTile = { rp: dcc.clientId, label: dcc.label, name: dcc.tile, url: `${origin}${dcc.basePath}/api/auth/login` };
 
 build(
   tpl('sso-saas', 'backend', '.env.production.example'),
@@ -183,7 +205,8 @@ build(
     OWNER_STORE_KEY_FILE: '/state/owner/owner-store.key',
     ...licenceValues,
     ...(signingKey ? { LICENSE_SIGNING_KEY_FILE: `/state/licence/${signingKey}` } : {}),
-    ...(productClients ? { PRODUCT_CLIENTS_JSON: JSON.stringify(productClients), PRODUCT_APPS_JSON: JSON.stringify(productSso.tiles) } : {}),
+    PRODUCT_CLIENTS_JSON: JSON.stringify([...(productClients ?? []), dccClient]),
+    PRODUCT_APPS_JSON: JSON.stringify([...(productSso?.tiles ?? []), dccTile]),
     ...(Object.keys(clientRoles).length > 0 ? { CLIENT_ROLES_JSON: JSON.stringify(clientRoles) } : {}),
     ...(mosOrigin
       ? {
@@ -302,6 +325,58 @@ const dmsValues = {
 build(tpl('dms-saas', 'backend', '.env.example'), dmsValues, path.join(ENV_DIR, 'dms.env'));
 // The migration job connects as the database owner (it creates tables and row-level-security policies); the app never gets that login.
 build(tpl('dms-saas', 'backend', '.env.example'), { ...dmsValues, DB_USER: 'postgres', DB_PASSWORD: infra.POSTGRES_PASSWORD }, path.join(ENV_DIR, 'dms-migrate.env'));
+
+// ---------------------------------------------------------------------------------------------- social media governance (DCC)
+// Written without a template: DCC's own defaults fill everything not named here. Its profile is "mirror": every production check on
+// (no placeholders, no development administrators, no loopback addresses in secrets) but plain http between containers and the key
+// held in a setting, both of which "production" refuses. The second factor is a platform.json choice (dcc.requireMfa): the public
+// sandbox accounts have none, so with it on nobody could sign in; DCC's own default for this profile is on.
+const dccOwnerPw = secret('dcc.db.owner', 18);
+const dccAppPw = secret('dcc.db.app', 18);
+const dccUrl = (user, pw) => `postgres://${user}:${encodeURIComponent(pw)}@postgres:${P.postgres}/${platform.databases.dcc}`;
+const writeValues = (name, values) => {
+  const file = path.join(ENV_DIR, name);
+  const lines = Object.entries(values).map(([k, v]) => `${k}=${needsQuotes(String(v)) ? `'${String(v).replaceAll("'", '')}'` : v}`);
+  fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600 });
+  console.log(`wrote ${path.relative(ROOT, file)}`);
+};
+writeValues('dcc-provision.env', {
+  PGPASSWORD: infra.POSTGRES_PASSWORD,
+  DCC_OWNER_PASSWORD: dccOwnerPw,
+  DCC_APP_PASSWORD: dccAppPw,
+  DCC_DB_NAME: platform.databases.dcc,
+});
+writeValues('dcc-migrate.env', {
+  DCC_MIGRATE_DATABASE_URL: dccUrl('dcc_owner', dccOwnerPw),
+  DCC_DEFAULT_GROUP_SLUG: dcc.groupSlug,
+});
+writeValues('dcc.env', {
+  NODE_ENV: 'production',
+  DCC_ENVIRONMENT: 'mirror',
+  DCC_WEB_BASE_PATH: dcc.basePath,
+  DCC_API_PORT: String(P.dcc),
+  DCC_WEB_PORT: String(P.dccWeb),
+  DCC_WEB_ORIGIN: origin,
+  // Vercel and the tunnel are outside; behind them are the door (nginx) and DCC's web part, whose rewrite adds one more address.
+  DCC_TRUST_PROXY_HOPS: '2',
+  DCC_DATABASE_URL: dccUrl('dcc_app', dccAppPw),
+  OIDC_ISSUER: `${origin}/sso`,
+  OIDC_INTERNAL_URL: sso,
+  OIDC_CLIENT_ID: dcc.clientId,
+  OIDC_CLIENT_SECRET: dccClient.client_secret,
+  OIDC_REDIRECT_URI: dccClient.redirect_uris[0],
+  OIDC_POST_LOGOUT_URI: dccClient.post_logout_redirect_uris[0],
+  OIDC_GROUP_ADMIN_ROLE: dcc.owner,
+  DCC_REQUIRE_MFA: String(dcc.requireMfa === true),
+  DCC_DEFAULT_GROUP_SLUG: dcc.groupSlug,
+  SECRETS_PROVIDER: 'local-dev',
+  DCC_LOCAL_ENCRYPTION_KEY: secretKey('dcc.encryption'),
+  DCC_MEDIA_DIR: '/data/media',
+  DCC_AUDIT_CHECKPOINT_DIR: '/data/audit-checkpoints',
+  ENGINE_PROVIDER: 'fake',
+  // People who hold every role in every group without a stored grant (the platform owner). Empty unless .env names them.
+  DCC_PLATFORM_OWNER_EMAILS: (s.DCC_OWNER_EMAILS ?? '').replace(/\s+/g, ''),
+});
 
 // ---------------------------------------------------------------------------------------------- frontends (built on Vercel)
 // Addresses only, no secrets: `npm run deploy:vercel` sets them as the Vercel projects' build variables.

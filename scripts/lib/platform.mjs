@@ -97,7 +97,7 @@ export function mustHaveState() {
 
 /** The service names and their published/health facts, for status and tests. */
 export const SERVICES = [
-  'postgres', 'valkey', 'minio', 'backup', 'sso', 'gms', 'dms', 'dms-worker',
+  'postgres', 'valkey', 'minio', 'backup', 'sso', 'gms', 'dms', 'dms-worker', platform.dcc.service,
   ...Object.values(platform.apps).map((a) => a.service),
   'entry',
 ];

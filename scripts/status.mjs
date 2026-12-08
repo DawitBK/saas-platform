@@ -24,7 +24,7 @@ const rows = (ps.stdout ?? '')
 
 let bad = 0;
 for (const r of rows) {
-  const oneShot = r.Service.startsWith('migrate-');
+  const oneShot = /^(migrate|provision)-/.test(r.Service);
   const ok = oneShot ? r.State === 'exited' && r.ExitCode === 0 : r.State === 'running' && (!r.Health || r.Health === 'healthy');
   if (!ok) bad += 1;
   const what = oneShot ? `${r.State} (exit ${r.ExitCode})` : `${r.State}${r.Health ? `, ${r.Health}` : ''}`;

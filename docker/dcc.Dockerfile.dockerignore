@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.github
+.env
+.env.*
+**/.next
+**/dist
+**/*.tsbuildinfo
+var
+audit-checkpoints
+docs
+infra
+operational-engine
+scripts
+*.md
