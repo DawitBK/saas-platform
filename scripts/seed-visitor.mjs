@@ -36,6 +36,8 @@ const grants = Object.fromEntries(
     .map(([key, app]) => [key, [app.owner ?? app.roles[0].name]]),
 );
 if (s.MOS_ORIGIN && platform.externalClients?.mos) grants.mos = ['admin'];
+// DCC: the group administrator role. It is what makes the account an administrator of DCC's example group at its first sign-in.
+grants[platform.dcc.clientId] = [platform.dcc.owner];
 run('sso', 'seed-visitor-sso.mjs', ['-e', `APP_GRANTS=${JSON.stringify(grants)}`]);
 for (const [key, app] of Object.entries(platform.apps)) {
   const role = app.owner;

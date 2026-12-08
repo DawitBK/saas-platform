@@ -1,5 +1,5 @@
-# The whole platform on one machine: data plane (PostgreSQL 18, Valkey, MinIO), the identity provider, the document and guest
-# systems, the four product apps' APIs, the nginx entry and a nightly database backup.
+# The whole platform on one machine: data plane (PostgreSQL 18, Valkey, MinIO), the identity provider, the document, guest and
+# social media governance (DCC) systems, the four product apps' APIs, the nginx entry and a nightly database backup.
 #
 #   npm run up        builds the images, runs the migrations, starts everything, waits until it is healthy
 #   npm run status    what is running and whether it answers
@@ -286,6 +286,60 @@ services:
       dms:
         condition: service_healthy
 
+  # ---------------------------------------------------------------------------------------------- social media governance (DCC)
+  # Creates DCC's database and its two roles (the owner that migrates, the application role that serves). Re-run on every start; harmless.
+  provision-dcc:
+    image: postgres:18
+    entrypoint: ['sh', '/platform/provision-dcc.sh']
+    env_file:
+      - ${STATE_DIR:-./.state}/env/dcc-provision.env
+    volumes:
+      - ./scripts/container:/platform:ro
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The migrations run as the schema owner. The seed (the group and three clearly fictional demo companies) is DCC's own development
+  # seed and refuses NODE_ENV=production, so it runs here with development; it only inserts what is missing.
+  migrate-dcc:
+    image: saas/dcc:local
+    pull_policy: never
+    command: ['sh', '-c', 'node dist/platform/database/migrate-cli.js && NODE_ENV=development node dist/platform/database/seed.js']
+    env_file:
+      - ${STATE_DIR:-./.state}/env/dcc-migrate.env
+    restart: 'no'
+    depends_on:
+      provision-dcc:
+        condition: service_completed_successfully
+
+  # DCC's API and its web part in one container (they share a loopback: the API listens on 127.0.0.1 only, on purpose). Only the web
+  # part's port is exposed; nginx serves it under /dcc.
+  dcc:
+    <<: *service
+    build:
+      context: ./dcc-saas
+      dockerfile: ../docker/dcc.Dockerfile
+      args:
+        DCC_WEB_BASE_PATH: /dcc
+        DCC_API_INTERNAL_URL: http://127.0.0.1:7716
+    image: saas/dcc:local
+    command: ['node', '/platform/dcc-run.mjs']
+    env_file:
+      - ${STATE_DIR:-./.state}/env/dcc.env
+    volumes:
+      - ./scripts/container:/platform:ro
+      - dccdata:/data
+    expose: ['7717']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-dcc:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *node-health
+      test: ['CMD', 'node', '-e', "Promise.all([fetch('http://127.0.0.1:7716/api/health/ready'), fetch('http://127.0.0.1:7717/dcc/')]).then(([a,b])=>process.exit(a.ok&&b.status<500?0:1)).catch(()=>process.exit(1))"]
+
   # ---------------------------------------------------------------------------------------------- product apps (APIs; their web parts run on Vercel)
   migrate-retail:
     image: saas/retail:local
@@ -442,3 +496,4 @@ volumes:
   valkeydata:
   miniodata:
   dmsstorage:
+  dccdata:

@@ -33,6 +33,7 @@ const psql = (db, sql) => {
 const lit = (v) => `'${String(v).replaceAll("'", "''")}'`;
 const listed = [];
 for (const [key, app] of Object.entries(platform.apps)) (app.roles ?? []).forEach((r, i) => listed.push([key, r.name, r.label, (i + 1) * 10]));
+(platform.dcc.roles ?? []).forEach((r, i) => listed.push([platform.dcc.clientId, r.name, r.label, (i + 1) * 10]));
 if (s.MOS_ORIGIN) (platform.externalClients?.mos?.roles ?? []).forEach((r, i) => listed.push(['mos', r.name, r.label, (i + 1) * 10]));
 if (!dry && listed.length > 0) {
   psql(

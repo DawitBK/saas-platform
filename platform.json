@@ -3,10 +3,25 @@
   "editions": [
     { "name": "sso-saas", "repo": "https://github.com/DawitBK/sso-saas", "ref": "main" },
     { "name": "dms-saas", "repo": "https://github.com/DawitBK/dms-saas", "ref": "main" },
-    { "name": "gms-saas", "repo": "https://github.com/DawitBK/gms-saas", "ref": "main" }
+    { "name": "gms-saas", "repo": "https://github.com/DawitBK/gms-saas", "ref": "main" },
+    { "name": "dcc-saas", "repo": "https://github.com/DawitBK/dcc-saas", "ref": "main" }
   ],
-  "ports": { "sso": 7300, "gateway": 4200, "dms": 7100, "gms": 7200, "postgres": 5432, "valkey": 6379, "minio": 9000 },
-  "databases": { "sso": "sso_saas", "dms": "dms_saas", "gms": "gms_saas" },
+  "ports": { "sso": 7300, "gateway": 4200, "dms": 7100, "gms": 7200, "dcc": 7716, "dccWeb": 7717, "postgres": 5432, "valkey": 6379, "minio": 9000 },
+  "databases": { "sso": "sso_saas", "dms": "dms_saas", "gms": "gms_saas", "dcc": "dcc_saas" },
+  "dcc": {
+    "_note": "DCC is a fourth system built from its own edition (dcc-saas), not a product app: one container runs its API and its web part (they share a loopback on purpose), nginx serves it under /dcc, and the identity provider registers it as the client \"dcc\". Only one DCC role comes from the identity provider; every other role is granted inside DCC by its group administrator.",
+    "service": "dcc",
+    "clientId": "dcc",
+    "label": "DCC",
+    "tile": "DCC: social media governance",
+    "basePath": "/dcc",
+    "groupSlug": "examplecorp",
+    "requireMfa": false,
+    "roles": [
+      { "name": "dcc-group-admin", "label": "Group administrator (grants every other DCC role from inside DCC)" }
+    ],
+    "owner": "dcc-group-admin"
+  },
   "apps": {
     "retail-os": {
       "service": "retail",

@@ -27,6 +27,8 @@ if (local) {
     ['entry', '/healthz'],
     ['identity provider', '/sso-backend/health'],
     ['guest system', '/api/v1/health'],
+    // DCC's own readiness route (it asks its database), reached the way a browser reaches it: through the web part's /dcc/api.
+    [`${platform.dcc.label} (web part and API)`, `${platform.dcc.basePath}/api/health/ready`],
   ];
   for (const [label, p] of checks) {
     try {
@@ -88,6 +90,8 @@ if (local) {
     { name: 'JobPilot', host: web.jobpilot && new URL(web.jobpilot).host, path: /^\/(?!login)/, text: /JobPilot/ },
     { name: 'Martronics', host: web.martronics && new URL(web.martronics).host, path: /^\/(?!login)/, text: /Sign out/ },
     { name: 'Library', host: web.library && new URL(web.library).host, path: /^\/(?!login)/, text: /Library/ },
+    // DCC is served under the portal's own address, like DMS and GMS. Landing on a screen is not enough: its own "who am I" route must also answer.
+    { name: platform.dcc.tile, host: new URL(origin).host, path: new RegExp(`^${platform.dcc.basePath}/`), text: /Digital Communications/, whoAmI: `${platform.dcc.basePath}/api/me` },
   ];
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.setDefaultTimeout(90000);
@@ -118,6 +122,10 @@ if (local) {
       const hostOk = !tile.host || url.host === tile.host;
       const ok = hostOk && !stuck && tile.path.test(url.pathname) && tile.text.test(body) && !BAD_TEXT.test(body);
       record(ok, tile.name, `${url.host}${url.pathname}${url.search ? ' (' + url.search.slice(0, 40) + ')' : ''} | ${body.slice(0, 70)}`);
+      if (tile.whoAmI && ok) {
+        const me = await page.evaluate(async (p) => { const r = await fetch(p); return { status: r.status, body: await r.text() }; }, tile.whoAmI);
+        record(me.status === 200 && /"email"/.test(me.body), `${tile.name}: ${tile.whoAmI} knows who is signed in`, String(me.status));
+      }
       if (tile.drawn && ok) {
         // A chart is judged by what it draws: a box that exists but has no bars passes every text check (the Retail OS dashboard once did).
         const marks = await page.evaluate((label) => {

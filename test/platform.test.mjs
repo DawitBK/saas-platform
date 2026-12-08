@@ -92,7 +92,7 @@ test('internal ports in platform.json match the services', { skip: cfg ? false :
 
 test('every long-running service restarts by itself', { skip: cfg ? false : 'docker is not available' }, () => {
   for (const [name, svc] of Object.entries(cfg.services)) {
-    if (name.startsWith('migrate-') || name === 'sso-tools') continue;
+    if (/^(migrate|provision)-/.test(name) || name === 'sso-tools') continue;
     assert.equal(svc.restart, 'unless-stopped', `${name} has no restart policy`);
   }
 });
@@ -148,4 +148,36 @@ test('MOS roles are valid and its administrator role only lets a person in (MOS 
   assert.ok(names.includes('admin'));
   const admin = mos.roles.find((r) => r.name === 'admin');
   assert.match(admin.label, /granted inside MOS/i, 'the administrator role must say that it only gives access');
+});
+
+test('DCC is routed under its base path, to its own web port, and the portal forwards the same path', () => {
+  const dcc = platform.dcc;
+  assert.match(dcc.basePath, /^\/[a-z0-9-]+$/);
+  const conf = fs.readFileSync(path.join(ROOT, 'docker', 'entry', 'default.conf.template'), 'utf8');
+  assert.match(conf, new RegExp(String.raw`set \$dcc_web\s+http://${dcc.service}:${platform.ports.dccWeb};`), 'the upstream is not the DCC web port');
+  assert.ok(conf.includes(`location ~ ^${dcc.basePath}(/|$) {`), 'no location for the base path');
+  assert.match(conf, /proxy_set_header Host \$\{PUBLIC_HOST\};[^}]*proxy_pass \$dcc_web;/, 'the host is not pinned to the public address for DCC');
+  const deploy = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy-vercel.mjs'), 'utf8');
+  assert.ok(deploy.includes(`source: '${dcc.basePath}/:path*'`), 'the portal does not forward DCC');
+});
+
+test('DCC has a role the identity provider offers, an edition that is fetched, and a database of its own', () => {
+  const dcc = platform.dcc;
+  assert.ok(platform.editions.some((e) => e.name === 'dcc-saas'), 'dcc-saas is not listed as an edition');
+  assert.ok(dcc.roles.some((r) => r.name === dcc.owner), 'the owner role is not in its roles');
+  for (const r of dcc.roles) assert.ok(typeof r.label === 'string' && r.label.length > 0 && r.label.length <= 80, `${r.name} needs a label of 1 to 80 characters`);
+  const taken = [...Object.values(platform.databases)];
+  assert.equal(new Set(taken).size, taken.length, 'two systems share a database');
+  assert.ok(platform.ports.dcc !== platform.ports.dccWeb);
+});
+
+test('DCC runs as provision, migrate, then one container that exposes only its web port', { skip: cfg ? false : 'docker is not available' }, () => {
+  const { 'provision-dcc': provision, 'migrate-dcc': migrate, dcc } = cfg.services;
+  assert.ok(provision && migrate && dcc, 'a DCC service is missing');
+  assert.equal(provision.restart, 'no');
+  assert.equal(migrate.restart, 'no');
+  assert.equal(migrate.depends_on['provision-dcc'].condition, 'service_completed_successfully');
+  assert.equal(dcc.depends_on['migrate-dcc'].condition, 'service_completed_successfully');
+  assert.deepEqual((dcc.expose ?? []).map(String), [String(platform.ports.dccWeb)], 'only the web port may be exposed: the API is loopback-only inside the container');
+  assert.equal(dcc.build.args.DCC_WEB_BASE_PATH, platform.dcc.basePath, 'the image is built for another base path than the one nginx serves');
 });
