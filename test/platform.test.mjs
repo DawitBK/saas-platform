@@ -203,3 +203,21 @@ test('the DMS demo documents are well formed, unique, and follow the month', asy
   const standing = december.filter((d) => january.some((j) => j.title === d.title));
   assert.equal(standing.length, 2, 'exactly the two standing documents keep their title from month to month');
 });
+
+test('the DMS demo letters are well formed, unique, and follow the month', async () => {
+  const { sampleLetters, addDays } = await import('../scripts/lib/demo-dms-docs.mjs');
+  const december = sampleLetters(new Date('2026-12-12T09:00:00Z'));
+  const january = sampleLetters(new Date('2027-01-20T09:00:00Z'));
+  assert.equal(december.length, 4);
+  assert.equal(new Set(december.map((l) => l.subject)).size, december.length, 'two letters share a subject, and the subject is what makes a run repeatable');
+  for (const l of december) {
+    for (const field of ['subject', 'dept', 'priority', 'confidentiality', 'person', 'org', 'location', 'email', 'body']) assert.ok(typeof l[field] === 'string' && l[field].length > 0, `${l.subject}: ${field} is empty`);
+    assert.ok(['Normal', 'High', 'Urgent'].includes(l.priority), `${l.subject}: unknown priority`);
+    assert.ok(['Public', 'Internal', 'Confidential', 'Restricted'].includes(l.confidentiality), `${l.subject}: unknown confidentiality`);
+    assert.match(l.email, /^[^@\s]+@[^@\s]+\.test$/, `${l.subject}: a seeded address must be a reserved .test one, never a deliverable one`);
+    assert.ok(Number.isInteger(l.dueInDays) && l.dueInDays >= 0, `${l.subject}: dueInDays`);
+  }
+  const subjects = (list) => new Set(list.map((l) => l.subject));
+  assert.equal(december.filter((l) => !subjects(january).has(l.subject)).length, 2, 'two letters should be new every month');
+  assert.equal(addDays('2026-12-30', 3), '2027-01-02');
+});

@@ -59,3 +59,40 @@ export function sampleDocs(now = new Date()) {
     },
   ];
 }
+
+/** The date `days` after `iso` (yyyy-mm-dd), as yyyy-mm-dd: the response due date of a letter that needs an answer. */
+export const addDays = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+/**
+ * Incoming letters, registered through the correspondence form: two standing, two that belong to the current month.
+ * The subject is the identity, exactly as a document's title is. `dept` is the department's code in the form's list.
+ */
+export function sampleLetters(now = new Date()) {
+  const month = monthLabel(now);
+  return [
+    {
+      subject: 'Request for the 2026 import licence renewal documents',
+      dept: 'LEG', priority: 'High', confidentiality: 'Internal', dueInDays: 14,
+      person: 'Ato Bekele Alemu', org: 'Ministry of Trade', location: 'Example City, Exampleland', email: 'bekele.alemu@ministry.example.test',
+      body: 'Please send the documents listed in our circular for the renewal of the import licence. The renewal period closes soon and late applications are not accepted.',
+    },
+    {
+      subject: 'Quotation for the first-quarter freight contract',
+      dept: 'PROC', priority: 'Normal', confidentiality: 'Internal', dueInDays: 21,
+      person: 'Selam Tadesse', org: 'Contoso Logistics', location: 'Example City, Exampleland', email: 'selam.tadesse@contoso-logistics.example.test',
+      body: 'We are pleased to send our quotation for the first-quarter freight contract: rates per route, transit times and payment terms are attached.',
+    },
+    {
+      subject: `Withholding tax reconciliation notice: ${month}`,
+      dept: 'FIN', priority: 'Normal', confidentiality: 'Confidential', dueInDays: 10,
+      person: 'Hana Girma', org: 'Revenue Authority', location: 'Example City, Exampleland', email: 'hana.girma@revenue.example.test',
+      body: `This notice asks for the withholding tax reconciliation for ${month}. Please confirm the figures or send the corrections within the period stated.`,
+    },
+    {
+      subject: `Business permit inspection schedule: ${month}`,
+      dept: 'OPS', priority: 'Normal', confidentiality: 'Internal', dueInDays: 0,
+      person: 'Dawit Mekonnen', org: 'Example City Municipality', location: 'Example City, Exampleland', email: 'inspections@municipality.example.test',
+      body: `The inspection of business premises for ${month} will take place on the dates in the attached schedule. No reply is needed unless a date cannot be kept.`,
+    },
+  ];
+}
