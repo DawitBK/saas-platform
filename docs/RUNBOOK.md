@@ -14,6 +14,7 @@ Everyday operation, what to do when something breaks, and what lives only on thi
 | Stop everything | `npm run down` (data is kept in Docker volumes) |
 | Put the public demo login back to a known state | `npm run seed:visitor` |
 | Fill Retail OS with six months of connected demo trading | `npm run seed:retail` (repeatable; see "Retail OS demo data" below) |
+| Keep the DMS demo's reports and My Files from going quiet | `npm run demo:dms` about once a month (see "DMS demo documents" below) |
 | Take a full backup | `npm run backup`, then copy `.state/backups/<stamp>` off this machine |
 | Check the machine and the checkout | `npm run doctor` |
 
@@ -107,6 +108,10 @@ The identity provider asks for the owner's proof before key, licence, platform-s
 - It needs a database where the history can start before any other entry. On a database that already holds an older, thinner demo (the sandbox did, from the earlier seed), seeding on top would put six months of trading before an opening balance dated later. Start such a database afresh instead, keeping the old one: back up (`npm run backup`), stop `retail`, rename `retail_os` to a dated name in `psql -U postgres` (`alter database retail_os rename to ...`), create a new `retail_os` owned by role `retail_os`, start `retail` (its migration job builds the tables), copy the people over (`pg_dump --data-only -t users` from the old database), then run `npm run seed:retail`. Going back is the rename the other way.
 - After a restore of the Retail OS database, run `npm run seed:visitor` as well so the public login exists.
 - Done on 2026-10-31 for the sandbox: dump at `.state/backups/retail-before-demo-20261031/retail_os.dump`, old database kept as `retail_os_before_demo_20261031` (drop it once nobody wants it), new `retail_os` seeded (1,890 sales over 180 days, all five self-checks passed, a second run changed nothing), Retail OS web part redeployed to Vercel, `npm run smoke` and a page-by-page check of the new screens passed.
+
+## DMS demo documents
+
+The DMS reports panel counts the last 30 days and "My Files" lists what the sandbox administrator owns, so documents seeded once age out of both. `npm run demo:dms` signs in at the public portal in a real browser and files the sample documents (`scripts/lib/demo-dms-docs.mjs`) through the upload form, so antivirus, text extraction, the retention class and the audit entry all happen as for any visitor. It lists what `My Files` already holds first and files only the missing titles, so it can be run at any time; two documents are standing and four carry the current month in their title, which is why monthly is the right rhythm. `-- --dry-run` only says what it would file. A document is never filed in a folder that merely resembles the right one: if the form offers no single matching folder the run stops. It needs the stack up and `DEMO_PASSWORD` in `.env`, like `npm run smoke`. Nothing here deletes anything.
 
 ## Live updates in DMS and GMS (socket.io) on Vercel
 

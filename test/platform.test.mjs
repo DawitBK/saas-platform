@@ -181,3 +181,25 @@ test('DCC runs as provision, migrate, then one container that exposes only its w
   assert.deepEqual((dcc.expose ?? []).map(String), [String(platform.ports.dccWeb)], 'only the web port may be exposed: the API is loopback-only inside the container');
   assert.equal(dcc.build.args.DCC_WEB_BASE_PATH, platform.dcc.basePath, 'the image is built for another base path than the one nginx serves');
 });
+
+test('the DMS demo documents are well formed, unique, and follow the month', async () => {
+  const { sampleDocs, monthLabel } = await import('../scripts/lib/demo-dms-docs.mjs');
+  const december = sampleDocs(new Date('2026-12-12T09:00:00Z'));
+  const january = sampleDocs(new Date('2027-01-20T09:00:00Z'));
+  assert.equal(december.length, 6);
+  assert.equal(new Set(december.map((d) => d.title)).size, december.length, 'two documents share a title, and the title is what makes a run repeatable');
+  for (const d of december) {
+    for (const field of ['title', 'dept', 'type', 'classification', 'folder', 'description', 'keywords', 'body']) assert.ok(typeof d[field] === 'string' && d[field].length > 0, `${d.title}: ${field} is empty`);
+    assert.ok(['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].includes(d.classification), `${d.title}: unknown classification`);
+    assert.ok(d.folder.startsWith('/') && !d.folder.endsWith('/'), `${d.title}: the folder must be a path ending, like /Legal/Contracts`);
+    assert.ok(d.description.length <= 500, `${d.title}: the description is long for the form`);
+  }
+  assert.equal(monthLabel(new Date('2026-12-12T09:00:00Z')), 'December 2026');
+  // A month's documents are the ones whose title is new in that month (the order number or the month's name changes it).
+  const titles = (list) => new Set(list.map((d) => d.title));
+  assert.equal(december.filter((d) => !titles(january).has(d.title)).length, 4, 'four documents should be new every month');
+  assert.equal(january.filter((d) => !titles(december).has(d.title)).length, 4);
+  assert.equal(december.filter((d) => d.title.includes('December 2026')).length, 3, 'the finance report, the board minutes and the incident report name the month');
+  const standing = december.filter((d) => january.some((j) => j.title === d.title));
+  assert.equal(standing.length, 2, 'exactly the two standing documents keep their title from month to month');
+});

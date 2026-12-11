@@ -29,6 +29,7 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "seed:visitor": "node scripts/seed-visitor.mjs",
     "seed:retail": "node scripts/seed-retail.mjs",
+    "demo:dms": "node scripts/demo-dms-docs.mjs",
     "roles:backfill": "node scripts/backfill-app-roles.mjs",
     "deploy:vercel": "node scripts/deploy-vercel.mjs",
     "netwatch": "node scripts/netwatch.mjs",
