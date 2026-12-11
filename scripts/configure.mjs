@@ -395,7 +395,10 @@ build(
     NEXT_PUBLIC_SOCKET_TRANSPORTS: 'polling', // Vercel cannot pass a WebSocket upgrade
     NEXT_PUBLIC_APP_URL: `${origin}/gms`,
     NEXT_PUBLIC_SSO_LOGIN_URL: `${origin}/sso/bridge/gms/start`,
-    NEXT_PUBLIC_ENABLE_LIVE_DEMO: 'true',
+    // The "Run Live Demo" button posts to /api/v1/simulation/start. The hosted backend runs in production mode, where that
+    // route is deliberately never mounted (it spawns child processes that inherit the backend's secrets), so a visible
+    // button can only fail with a 404. Enable it only together with a backend that mounts the route (test/platform.test.mjs).
+    NEXT_PUBLIC_ENABLE_LIVE_DEMO: 'false',
   },
   path.join(frontendDir, 'gms.env'),
 );
