@@ -276,3 +276,14 @@ test('the DMS demo letters are well formed, unique, and follow the month', async
   assert.equal(december.filter((l) => !subjects(january).has(l.subject)).length, 2, 'two letters should be new every month');
   assert.equal(addDays('2026-12-30', 3), '2027-01-02');
 });
+
+test('no file holds an unresolved merge conflict', () => {
+  // A conflict resolved in one file and staged with the rest ("git add -A") once put markers into the README on main.
+  const hits = [];
+  for (const f of files) {
+    if (f === fileURLToPath(import.meta.url)) continue;
+    const text = fs.readFileSync(f, 'utf8');
+    if (/^(<<<<<<< |>>>>>>> )/m.test(text) || (/^<<<<<<< /m.test(text) && /^=======$/m.test(text))) hits.push(path.relative(ROOT, f));
+  }
+  assert.deepEqual(hits, [], `unresolved conflict markers in: ${hits.join(', ')}`);
+});
