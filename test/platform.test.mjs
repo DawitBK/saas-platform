@@ -223,3 +223,16 @@ test('demo-fresh.sh refuses a nonsense interval and a missing command instead of
   assert.equal(none.status, 2);
   assert.match(none.stderr, /no command given/);
 });
+
+test('the hosted GMS frontend does not offer a live demo its production backend refuses', () => {
+  // gms-saas mounts /simulation only when it is not in production, and the hosted backend is in production, so the
+  // button would answer 404 on every click. Turn it on only together with a backend that mounts the route.
+  const source = fs.readFileSync(path.join(ROOT, 'scripts', 'configure.mjs'), 'utf8');
+  const setting = source.match(/NEXT_PUBLIC_ENABLE_LIVE_DEMO:\s*'([^']*)'/);
+  assert.ok(setting, 'configure.mjs no longer sets NEXT_PUBLIC_ENABLE_LIVE_DEMO for the GMS frontend');
+  assert.equal(setting[1], 'false', 'the hosted GMS frontend shows a Run Live Demo button that the production backend answers with 404');
+  const gate = path.join(ROOT, 'gms-saas', 'backend', 'src', 'api', 'v1', 'index.ts');
+  if (fs.existsSync(gate)) {
+    assert.match(fs.readFileSync(gate, 'utf8'), /if \(!appConfig\.isProduction\) \{\s*router\.use\('\/simulation'/, 'the simulation routes are no longer gated off in production: revisit the setting above');
+  }
+});
