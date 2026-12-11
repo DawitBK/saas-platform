@@ -236,3 +236,43 @@ test('the hosted GMS frontend does not offer a live demo its production backend 
     assert.match(fs.readFileSync(gate, 'utf8'), /if \(!appConfig\.isProduction\) \{\s*router\.use\('\/simulation'/, 'the simulation routes are no longer gated off in production: revisit the setting above');
   }
 });
+
+test('the DMS demo documents are well formed, unique, and follow the month', async () => {
+  const { sampleDocs, monthLabel } = await import('../scripts/lib/demo-dms-docs.mjs');
+  const december = sampleDocs(new Date('2026-12-12T09:00:00Z'));
+  const january = sampleDocs(new Date('2027-01-20T09:00:00Z'));
+  assert.equal(december.length, 6);
+  assert.equal(new Set(december.map((d) => d.title)).size, december.length, 'two documents share a title, and the title is what makes a run repeatable');
+  for (const d of december) {
+    for (const field of ['title', 'dept', 'type', 'classification', 'folder', 'description', 'keywords', 'body']) assert.ok(typeof d[field] === 'string' && d[field].length > 0, `${d.title}: ${field} is empty`);
+    assert.ok(['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].includes(d.classification), `${d.title}: unknown classification`);
+    assert.ok(d.folder.startsWith('/') && !d.folder.endsWith('/'), `${d.title}: the folder must be a path ending, like /Legal/Contracts`);
+    assert.ok(d.description.length <= 500, `${d.title}: the description is long for the form`);
+  }
+  assert.equal(monthLabel(new Date('2026-12-12T09:00:00Z')), 'December 2026');
+  // A month's documents are the ones whose title is new in that month (the order number or the month's name changes it).
+  const titles = (list) => new Set(list.map((d) => d.title));
+  assert.equal(december.filter((d) => !titles(january).has(d.title)).length, 4, 'four documents should be new every month');
+  assert.equal(january.filter((d) => !titles(december).has(d.title)).length, 4);
+  assert.equal(december.filter((d) => d.title.includes('December 2026')).length, 3, 'the finance report, the board minutes and the incident report name the month');
+  const standing = december.filter((d) => january.some((j) => j.title === d.title));
+  assert.equal(standing.length, 2, 'exactly the two standing documents keep their title from month to month');
+});
+
+test('the DMS demo letters are well formed, unique, and follow the month', async () => {
+  const { sampleLetters, addDays } = await import('../scripts/lib/demo-dms-docs.mjs');
+  const december = sampleLetters(new Date('2026-12-12T09:00:00Z'));
+  const january = sampleLetters(new Date('2027-01-20T09:00:00Z'));
+  assert.equal(december.length, 4);
+  assert.equal(new Set(december.map((l) => l.subject)).size, december.length, 'two letters share a subject, and the subject is what makes a run repeatable');
+  for (const l of december) {
+    for (const field of ['subject', 'dept', 'priority', 'confidentiality', 'person', 'org', 'location', 'email', 'body']) assert.ok(typeof l[field] === 'string' && l[field].length > 0, `${l.subject}: ${field} is empty`);
+    assert.ok(['Normal', 'High', 'Urgent'].includes(l.priority), `${l.subject}: unknown priority`);
+    assert.ok(['Public', 'Internal', 'Confidential', 'Restricted'].includes(l.confidentiality), `${l.subject}: unknown confidentiality`);
+    assert.match(l.email, /^[^@\s]+@[^@\s]+\.test$/, `${l.subject}: a seeded address must be a reserved .test one, never a deliverable one`);
+    assert.ok(Number.isInteger(l.dueInDays) && l.dueInDays >= 0, `${l.subject}: dueInDays`);
+  }
+  const subjects = (list) => new Set(list.map((l) => l.subject));
+  assert.equal(december.filter((l) => !subjects(january).has(l.subject)).length, 2, 'two letters should be new every month');
+  assert.equal(addDays('2026-12-30', 3), '2027-01-02');
+});

@@ -14,6 +14,7 @@ Everyday operation, what to do when something breaks, and what lives only on thi
 | Stop everything | `npm run down` (data is kept in Docker volumes) |
 | Put the public demo login back to a known state | `npm run seed:visitor` |
 | Fill Retail OS with six months of connected demo trading | `npm run seed:retail` (repeatable; see "Retail OS demo data" below) |
+| Keep the DMS demo's reports and My Files from going quiet | `npm run demo:dms` about once a month (see "DMS demo documents" below) |
 | Take a full backup | `npm run backup`, then copy `.state/backups/<stamp>` off this machine |
 | Check the machine and the checkout | `npm run doctor` |
 
@@ -110,6 +111,10 @@ The identity provider asks for the owner's proof before key, licence, platform-s
 - **Order when deploying it:** pull `apps/retail-os` first (the top-up lives in the app image: an older image ignores `--top-up` and says "already in this database"), then `npm run up`. To catch up by hand without waiting: `npm run seed:retail -- --top-up`.
 - Done on 2026-12-11 for the sandbox (before the service existed): dump at `.state/backups/retail-before-topup-20261211-233350/retail_os.dump`, then one top-up from 2026-11-01 to 2026-12-11 (428 sales, all five self-checks passed, a second run changed nothing; 2,318 sales in all, none dated in the future).
 - Done on 2026-10-31 for the sandbox: dump at `.state/backups/retail-before-demo-20261031/retail_os.dump`, old database kept as `retail_os_before_demo_20261031` (drop it once nobody wants it), new `retail_os` seeded (1,890 sales over 180 days, all five self-checks passed, a second run changed nothing), Retail OS web part redeployed to Vercel, `npm run smoke` and a page-by-page check of the new screens passed.
+
+## DMS demo documents
+
+The DMS reports panel counts the last 30 days and "My Files" lists what the sandbox administrator owns, so documents seeded once age out of both. `npm run demo:dms` signs in at the public portal in a real browser and files the sample documents and registers the sample incoming letters (`scripts/lib/demo-dms-docs.mjs`) through the upload form, so the file-type checks, text extraction, the retention class, the reference number and the audit entry all happen as for any visitor. Antivirus scanning is not one of them: this stack runs DMS with `CLAMAV_ENABLED=false` (no scanner container), so uploads are recorded as clean without being scanned, and the dashboard's Antivirus dot is red for that reason. It lists what `My Files` and the Incoming letters already hold first and files only the missing titles and subjects, so it can be run at any time; of the six documents and four letters, four documents and two letters are new every month, which is why monthly is the right rhythm. `-- --dry-run` only says what it would file. A document is never filed in a folder that merely resembles the right one: if the form offers no single matching folder the run stops. It needs the stack up and `DEMO_PASSWORD` in `.env`, like `npm run smoke`. Nothing here deletes anything.
 
 ## Live updates in DMS and GMS (socket.io) on Vercel
 
