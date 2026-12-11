@@ -372,6 +372,30 @@ services:
       <<: *node-health
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:16101/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
+  # Retail OS's demo data is dated relative to the day it was seeded, so a month later every "last 30 days" panel is empty (the public
+  # dashboard once read "0 sales" with a flat chart). This carries it forward to today: it replays only the days after the last one that
+  # traded, never rewrites what is there, and does nothing when the data is current, so an hourly run is cheap (see the app's
+  # docs/demo-data.md, "Keeping a demo current"). A stack whose database was never seeded gets exit code 3 and nothing happens.
+  retail-demo-fresh:
+    <<: *service
+    image: saas/retail:local
+    pull_policy: never
+    entrypoint: ['sh', '/platform/demo-fresh.sh']
+    command: ['node', 'dist/seed-demo.js', '--allow-production', '--top-up']
+    env_file:
+      - ${STATE_DIR:-./.state}/env/retail-os.env
+    volumes:
+      - ./scripts/container:/platform:ro
+    # The image's own health check asks the API on its port, and this container serves nothing: left on, it would turn "unhealthy"
+    # and the watchdog would restart it for ever. What it does shows in its log (docker logs saas-hosting-retail-demo-fresh-1).
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-retail:
+        condition: service_completed_successfully
+
   migrate-library:
     image: saas/library:local
     pull_policy: never

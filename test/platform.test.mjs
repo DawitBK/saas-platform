@@ -182,6 +182,61 @@ test('DCC runs as provision, migrate, then one container that exposes only its w
   assert.equal(dcc.build.args.DCC_WEB_BASE_PATH, platform.dcc.basePath, 'the image is built for another base path than the one nginx serves');
 });
 
+test('the Retail OS demo is carried forward by a service of its own, which the watchdog cannot mistake for a sick one', { skip: cfg ? false : 'docker is not available' }, () => {
+  const fresh = cfg.services['retail-demo-fresh'];
+  assert.ok(fresh, 'retail-demo-fresh is missing: the demo data would go stale (every "last 30 days" panel empty) a month after it was seeded');
+  assert.equal(fresh.image, cfg.services.retail.image, 'it must run the API image, which holds the seed command');
+  assert.deepEqual(fresh.command, ['node', 'dist/seed-demo.js', '--allow-production', '--top-up']);
+  assert.deepEqual(fresh.entrypoint, ['sh', '/platform/demo-fresh.sh']);
+  // The image's own health check asks the API on its port; this container serves nothing, so left on it would turn "unhealthy" and be restarted for ever.
+  assert.equal(fresh.healthcheck?.disable, true, 'the inherited API health check must be turned off');
+  assert.ok(!(fresh.ports ?? []).length && !(fresh.expose ?? []).length, 'it serves nothing, so it publishes and exposes nothing');
+  assert.equal(fresh.depends_on['migrate-retail'].condition, 'service_completed_successfully');
+  assert.equal(fresh.restart, 'unless-stopped');
+});
+
+// The loop itself, run with a stand-in command. `sh` is on every Linux and macOS machine and on Windows with Git; a machine without it skips.
+const SH = spawnSync('sh', ['-c', 'exit 0'], { windowsHide: true }).status === 0;
+function runLoop(commandArgs, env, ms) {
+  return spawnSync('sh', [path.join(ROOT, 'scripts', 'container', 'demo-fresh.sh'), ...commandArgs], {
+    env: { ...process.env, ...env }, encoding: 'utf8', timeout: ms, windowsHide: true,
+  });
+}
+
+test('demo-fresh.sh runs its command again and again, and says what exit code 3 and a failure mean', { skip: SH ? false : 'sh is not available' }, () => {
+  // Exit 3 ("no demo data here"), then a failure (exit 1): both are reported, neither stops the loop. The command counts its runs in a file.
+  const counter = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'demo-fresh-')), 'runs');
+  const shPath = counter.split(path.sep).join('/');
+  const script = 'echo x >> "' + shPath + '"; n=$(wc -l < "' + shPath + '"); [ "$n" -eq 1 ] && exit 3; [ "$n" -eq 2 ] && exit 1; exit 0';
+  const r = runLoop(['sh', '-c', script], { DEMO_FRESH_INTERVAL_SECONDS: '1' }, 4500);
+  const runs = fs.readFileSync(counter, 'utf8').trim().split('\n').length;
+  assert.ok(runs >= 3, `the command should have run at least three times in 4.5 s at a 1 s interval, ran ${runs} times`);
+  assert.match(r.stdout, /there is no demo data in this database; nothing to keep current/);
+  assert.match(r.stderr, /the run failed \(exit code 1\); trying again in 1 seconds/);
+});
+
+test('demo-fresh.sh refuses a nonsense interval and a missing command instead of looping on them', { skip: SH ? false : 'sh is not available' }, () => {
+  const bad = runLoop(['true'], { DEMO_FRESH_INTERVAL_SECONDS: 'soon' }, 3000);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /must be a whole number of seconds/);
+  const none = runLoop([], { DEMO_FRESH_INTERVAL_SECONDS: '1' }, 3000);
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /no command given/);
+});
+
+test('the hosted GMS frontend does not offer a live demo its production backend refuses', () => {
+  // gms-saas mounts /simulation only when it is not in production, and the hosted backend is in production, so the
+  // button would answer 404 on every click. Turn it on only together with a backend that mounts the route.
+  const source = fs.readFileSync(path.join(ROOT, 'scripts', 'configure.mjs'), 'utf8');
+  const setting = source.match(/NEXT_PUBLIC_ENABLE_LIVE_DEMO:\s*'([^']*)'/);
+  assert.ok(setting, 'configure.mjs no longer sets NEXT_PUBLIC_ENABLE_LIVE_DEMO for the GMS frontend');
+  assert.equal(setting[1], 'false', 'the hosted GMS frontend shows a Run Live Demo button that the production backend answers with 404');
+  const gate = path.join(ROOT, 'gms-saas', 'backend', 'src', 'api', 'v1', 'index.ts');
+  if (fs.existsSync(gate)) {
+    assert.match(fs.readFileSync(gate, 'utf8'), /if \(!appConfig\.isProduction\) \{\s*router\.use\('\/simulation'/, 'the simulation routes are no longer gated off in production: revisit the setting above');
+  }
+});
+
 test('the DMS demo documents are well formed, unique, and follow the month', async () => {
   const { sampleDocs, monthLabel } = await import('../scripts/lib/demo-dms-docs.mjs');
   const december = sampleDocs(new Date('2026-12-12T09:00:00Z'));
