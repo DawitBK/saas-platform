@@ -89,6 +89,42 @@ services:
     volumes:
       - miniodata:/data
 
+  # The document system's antivirus scanner. DMS asks it to scan every upload (clamd on 3310); the signature database lives in a
+  # volume so a restart does not download it again, and freshclam keeps it current inside the container. It takes a few minutes the
+  # first time (it must download the signatures); until it answers, DMS shows the antivirus as unreachable and, with CLAMAV_FAIL_CLOSED
+  # off (the setting here), still accepts uploads. Memory is capped: clamd holds the whole signature database in memory.
+  clamav:
+    <<: *service
+    image: clamav/clamav:1.5.4_base-debian13-slim
+    volumes:
+      - clamavdata:/var/lib/clamav
+    mem_limit: 3g
+    healthcheck:
+      test: ['CMD', 'clamdcheck.sh']
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 600s
+
+  # The document system's full-text search. It is the engine DMS was built for; without it DMS falls back to a slower ILIKE search
+  # over the database and the dashboard's search indicator reads as down. Reachable only inside the platform's network.
+  meilisearch:
+    <<: *service
+    image: getmeili/meilisearch:v1.53.1
+    environment:
+      TZ: ${TZ:-UTC}
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?run npm run configure first}
+      MEILI_NO_ANALYTICS: 'true'
+    volumes:
+      - meilidata:/meili_data
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:7700/health']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   backup:
     <<: *service
     image: postgres:18
@@ -261,6 +297,10 @@ services:
       valkey:
         condition: service_healthy
       minio:
+        condition: service_started
+      meilisearch:
+        condition: service_healthy
+      clamav:
         condition: service_started
       migrate-dms:
         condition: service_completed_successfully
@@ -519,5 +559,7 @@ volumes:
   pgdata:
   valkeydata:
   miniodata:
+  clamavdata:
+  meilidata:
   dmsstorage:
   dccdata:

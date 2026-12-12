@@ -50,7 +50,7 @@ function composeConfig() {
   const composeText = fs.readFileSync(path.join(ROOT, 'compose.yml'), 'utf8');
   for (const m of composeText.matchAll(/\/env\/([a-z0-9-]+\.env)/g)) fs.writeFileSync(path.join(stateDir, 'env', m[1]), '');
   const env = path.join(dir, 'test.env');
-  fs.writeFileSync(env, ['POSTGRES_PASSWORD=x', 'EDAMS_APP_DB_PASSWORD=x', 'VALKEY_PASSWORD=x', 'MINIO_ROOT_PASSWORD=x', 'PUBLIC_HOST=portal.test'].join('\n'));
+  fs.writeFileSync(env, ['POSTGRES_PASSWORD=x', 'EDAMS_APP_DB_PASSWORD=x', 'VALKEY_PASSWORD=x', 'MINIO_ROOT_PASSWORD=x', 'MEILI_MASTER_KEY=meili-test-key-0123456789', 'PUBLIC_HOST=portal.test'].join('\n'));
   const r = spawnSync('docker', ['compose', '--env-file', env, 'config', '--format', 'json'], {
     cwd: ROOT, encoding: 'utf8', windowsHide: true, env: { ...process.env, STATE_DIR: stateDir },
   });
@@ -193,6 +193,27 @@ test('the Retail OS demo is carried forward by a service of its own, which the w
   assert.ok(!(fresh.ports ?? []).length && !(fresh.expose ?? []).length, 'it serves nothing, so it publishes and exposes nothing');
   assert.equal(fresh.depends_on['migrate-retail'].condition, 'service_completed_successfully');
   assert.equal(fresh.restart, 'unless-stopped');
+});
+
+test('DMS has the antivirus scanner and the search engine it was built for, as services of the stack and wired by the same names', { skip: cfg ? false : 'docker is not available' }, () => {
+  const { clamav, meilisearch, dms } = cfg.services;
+  assert.ok(clamav && meilisearch, 'clamav and meilisearch must be services: without them the dashboard paints the antivirus and search indicators red');
+  for (const [name, svc] of [['clamav', clamav], ['meilisearch', meilisearch]]) {
+    assert.ok(!(svc.ports ?? []).length, `${name} must not publish a port: only the platform's own network may reach it`);
+    assert.ok(svc.healthcheck && !svc.healthcheck.disable, `${name} needs a health check`);
+    assert.ok(svc.volumes.some((v) => v.type === 'volume'), `${name} keeps its data in a volume (signatures / the index survive a restart)`);
+    assert.ok(svc.mem_limit, `${name} needs a memory cap`);
+  }
+  assert.equal(dms.depends_on.meilisearch.condition, 'service_healthy', 'DMS checks Meilisearch at boot, so it must wait for it');
+  assert.equal(dms.depends_on.clamav.condition, 'service_started', 'DMS must not wait for clamd: its first start downloads the signatures and takes minutes; uploads are accepted meanwhile');
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'configure.mjs'), 'utf8');
+  assert.match(cfgSrc, /SEARCH_ENGINE: 'meilisearch'/);
+  assert.ok(cfgSrc.includes("MEILISEARCH_HOST: 'http://meilisearch:7700'"), 'the host name must be the compose service name');
+  assert.ok(cfgSrc.includes('MEILISEARCH_MASTER_KEY: infra.MEILI_MASTER_KEY'), 'DMS and the Meilisearch container must hold the same key');
+  assert.match(cfgSrc, /CLAMAV_ENABLED: 'true'/);
+  assert.match(cfgSrc, /CLAMAV_HOST: 'clamav'/);
+  assert.equal(meilisearch.environment.MEILI_ENV, 'production');
+  assert.match(String(meilisearch.environment.MEILI_MASTER_KEY), /\S{16,}/, 'a production Meilisearch refuses a master key shorter than 16 bytes');
 });
 
 // The loop itself, run with a stand-in command. `sh` is on every Linux and macOS machine and on Windows with Git; a machine without it skips.
