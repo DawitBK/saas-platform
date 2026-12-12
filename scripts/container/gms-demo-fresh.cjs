@@ -12,11 +12,14 @@
  *   1. Visits of an earlier day that were never closed are closed: checked in / in progress / escalated become completed,
  *      pending become expired, approved become no-show. (The product's own workers do the last two as well; this only makes
  *      sure nothing from yesterday still shows as "active".)
- *   2. If a simulated visit already exists for today (business time zone), there is nothing more to do.
- *   3. Otherwise the engine runs for the missing days only, from the day after the last simulated visit up to today. Today's
+ *   2. Today's visits follow the clock, so the "active" panels move during the day instead of showing the morning's plan all day:
+ *      an approved visit whose time has come is checked in (three of every four; the rest do not turn up and are left to the
+ *      product's own no-show worker), and a visit still checked in or in progress after its end is completed.
+ *   3. If a simulated visit already exists for today (business time zone), there is nothing more to do.
+ *   4. Otherwise the engine runs for the missing days only, from the day after the last simulated visit up to today. Today's
  *      visits come out the way the engine makes them: some checked in, some in progress, some waiting for approval later today.
  *      The days it fills are never days that already hold simulated visits, so a reference number can never repeat.
- *   4. The engine seeds host availability on every run with a plain INSERT ... ON CONFLICT DO NOTHING that has no unique
+ *   5. The engine seeds host availability on every run with a plain INSERT ... ON CONFLICT DO NOTHING that has no unique
  *      constraint to conflict with, so each run repeats the whole availability. The duplicates are removed afterwards
  *      (never a slot a visit points at, never a booked one).
  *
@@ -103,7 +106,32 @@ async function main() {
       );
     }
 
-    // 2 and 3. fill the missing days with the product's own engine
+    // 2. let today's visits follow the clock (id % 4 decides who turns up, so a visit never flips between runs)
+    const due = await one(
+      `SELECT
+         count(*) FILTER (WHERE status = 'APPROVED' AND scheduled_start <= :now AND scheduled_end > :now AND id % 4 <> 0)::int AS arriving,
+         count(*) FILTER (WHERE status IN ('CHECKED_IN','IN_PROGRESS') AND scheduled_end <= :now)::int AS leaving
+       FROM visits WHERE deleted_at IS NULL AND ${simulated} AND scheduled_start >= :today`,
+      { now, today },
+    );
+    console.log(`gms-demo-fresh: today: ${due.arriving} to check in, ${due.leaving} to complete`);
+    if (!DRY) {
+      await exec(
+        `UPDATE visits SET status = CASE WHEN id % 2 = 0 THEN 'IN_PROGRESS' ELSE 'CHECKED_IN' END::enum_visits_status,
+                checked_in_at = COALESCE(checked_in_at, scheduled_start + ((id % 8) || ' minutes')::interval), updated_at = NOW()
+          WHERE deleted_at IS NULL AND ${simulated} AND scheduled_start >= :today
+            AND status = 'APPROVED' AND scheduled_start <= :now AND scheduled_end > :now AND id % 4 <> 0`,
+        { now, today },
+      );
+      await exec(
+        `UPDATE visits SET status = 'COMPLETED', checked_out_at = COALESCE(checked_out_at, scheduled_end), updated_at = NOW()
+          WHERE deleted_at IS NULL AND ${simulated} AND scheduled_start >= :today
+            AND status IN ('CHECKED_IN','IN_PROGRESS') AND scheduled_end <= :now`,
+        { now, today },
+      );
+    }
+
+    // 3 and 4. fill the missing days with the product's own engine
     const gap = planGap(new Date(last.at), now);
     if (gap === null) {
       console.log('gms-demo-fresh: today already has simulated visits; nothing to add');

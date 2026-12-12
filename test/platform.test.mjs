@@ -227,6 +227,8 @@ test('the GMS demo job keeps its promises: closes old visits, repairs the repeat
   const src = fs.readFileSync(path.join(ROOT, 'scripts', 'container', 'gms-demo-fresh.cjs'), 'utf8');
   assert.match(src, /GMS_DEMO_DRY_RUN/);
   assert.match(src, /'CHECKED_IN','IN_PROGRESS','ESCALATED'/, 'open visits of earlier days must be closed');
+  assert.ok(src.includes("status = 'APPROVED' AND scheduled_start <= :now AND scheduled_end > :now"), 'the approved visits of today must follow the clock');
+  assert.ok(src.includes('scheduled_start >= :today'), 'following the clock must never reach a visit of an earlier day');
   assert.match(src, /time_slots/);
   assert.match(src, /is_booked = FALSE/, 'a booked slot must never be removed');
   assert.match(src, /NOT EXISTS \(SELECT 1 FROM visits v WHERE v\.time_slot_id/, 'a slot a visit points at must never be removed');
