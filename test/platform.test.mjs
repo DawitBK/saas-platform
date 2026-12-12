@@ -195,6 +195,45 @@ test('the Retail OS demo is carried forward by a service of its own, which the w
   assert.equal(fresh.restart, 'unless-stopped');
 });
 
+test('the GMS demo is carried forward by a service of its own, in the office time zone, on the GMS image', { skip: cfg ? false : 'docker is not available' }, () => {
+  const fresh = cfg.services['gms-demo-fresh'];
+  assert.ok(fresh, 'gms-demo-fresh is missing: "Active guests", "Pending approvals" and "Entries today" read zero once the seeded days are over');
+  assert.equal(fresh.image, cfg.services.gms.image, 'it must run the GMS image, which holds the simulation engine');
+  assert.deepEqual(fresh.entrypoint, ['sh', '/platform/demo-fresh.sh']);
+  assert.deepEqual(fresh.command, ['node', '/platform/gms-demo-fresh.cjs']);
+  assert.equal(fresh.healthcheck?.disable, true, 'the inherited API health check must be turned off');
+  assert.ok(!(fresh.ports ?? []).length && !(fresh.expose ?? []).length, 'it serves nothing, so it publishes and exposes nothing');
+  assert.equal(fresh.depends_on['migrate-gms'].condition, 'service_completed_successfully');
+  assert.equal(fresh.restart, 'unless-stopped');
+  assert.ok(/^Etc\/GMT-3$|^Africa\//.test(fresh.environment.TZ), `TZ must be the business zone, not ${fresh.environment.TZ}: "today" is the office day`);
+  // The engine reads its settings from the same file as the API, mounted where the API reads it.
+  assert.ok(fresh.volumes.some((v) => v.target === '/app/.env.production' && v.read_only), 'gms.env must be mounted read-only at /app/.env.production');
+});
+
+test('the GMS demo job plans only the days that are missing, never one that already holds visits', async () => {
+  const { createRequire } = await import('node:module');
+  const { planGap } = createRequire(import.meta.url)(path.join(ROOT, 'scripts', 'container', 'gms-demo-fresh.cjs'));
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h, 0, 0);
+  assert.equal(planGap(null, at(2026, 12, 12)), null, 'no simulated visit at all: there is nothing to keep current');
+  assert.equal(planGap(at(2026, 12, 12, 9), at(2026, 12, 12, 17)), null, 'a visit dated today: nothing to add');
+  assert.equal(planGap(at(2026, 12, 13, 9), at(2026, 12, 12)), null, 'a visit dated later than today: nothing to add');
+  assert.equal(planGap(at(2026, 12, 11, 17), at(2026, 12, 12, 0)), 0, 'last visit yesterday: today only');
+  assert.equal(planGap(at(2026, 12, 11, 0), at(2026, 12, 12, 23)), 0, 'the hour of day never changes the answer');
+  assert.equal(planGap(at(2026, 10, 29, 13), at(2026, 12, 12, 9)), 43, 'Oct 29 to Dec 12: Oct 30 .. Dec 12 is 44 days, today included');
+  assert.equal(planGap(at(2020, 1, 1), at(2026, 12, 12)), 90, 'a very old demo is filled for 90 days at most (the engine would otherwise make years of visits)');
+});
+
+test('the GMS demo job keeps its promises: closes old visits, repairs the repeated availability of the engine, and can only dry-run', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'scripts', 'container', 'gms-demo-fresh.cjs'), 'utf8');
+  assert.match(src, /GMS_DEMO_DRY_RUN/);
+  assert.match(src, /'CHECKED_IN','IN_PROGRESS','ESCALATED'/, 'open visits of earlier days must be closed');
+  assert.match(src, /time_slots/);
+  assert.match(src, /is_booked = FALSE/, 'a booked slot must never be removed');
+  assert.match(src, /NOT EXISTS \(SELECT 1 FROM visits v WHERE v\.time_slot_id/, 'a slot a visit points at must never be removed');
+  assert.match(src, /LIKE '%@simguest\.et'/, 'only the simulated guests of the engine may be touched');
+  assert.ok(!/DELETE FROM (visits|users)/i.test(src), 'it must never delete visits or users');
+});
+
 // The loop itself, run with a stand-in command. `sh` is on every Linux and macOS machine and on Windows with Git; a machine without it skips.
 const SH = spawnSync('sh', ['-c', 'exit 0'], { windowsHide: true }).status === 0;
 function runLoop(commandArgs, env, ms) {
