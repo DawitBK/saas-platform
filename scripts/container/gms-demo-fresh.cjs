@@ -19,7 +19,12 @@
  *   4. Otherwise the engine runs for the missing days only, from the day after the last simulated visit up to today. Today's
  *      visits come out the way the engine makes them: some checked in, some in progress, some waiting for approval later today.
  *      The days it fills are never days that already hold simulated visits, so a reference number can never repeat.
- *   5. The engine seeds host availability on every run with a plain INSERT ... ON CONFLICT DO NOTHING that has no unique
+ *   5. Nothing the engine writes may be dated in the future. It stamps a visit that is still ahead of us with a booking time that is
+ *      itself still ahead (the visit is booked "10 minutes to a day before it"), and the console, finding a visit created after
+ *      the present, takes that moment as "now" (its "simulated now", meant for the engine's live mode): every count of
+ *      "approved and not yet over" then reads zero. Rows created in the future (visits, their audit entries and notifications) are
+ *      moved back to a moment before now.
+ *   6. The engine seeds host availability on every run with a plain INSERT ... ON CONFLICT DO NOTHING that has no unique
  *      constraint to conflict with, so each run repeats the whole availability. The duplicates are removed afterwards
  *      (never a slot a visit points at, never a booked one).
  *
@@ -157,7 +162,21 @@ async function main() {
       }
     }
 
-    // 4. undo the availability the engine repeats on every run (kept: the oldest row; never a booked slot, never one a visit uses)
+    // 5. nothing may be dated in the future (see the header). The offset depends on the row's id, so rows keep a plausible order.
+    const future = await one(
+      `SELECT
+         (SELECT count(*)::int FROM visits WHERE created_at > NOW() AND ${simulated}) AS visits,
+         (SELECT count(*)::int FROM audit_logs WHERE created_at > NOW() AND entity = 'Visit') AS audit,
+         (SELECT count(*)::int FROM notifications WHERE created_at > NOW()) AS notifications`,
+    );
+    console.log(`gms-demo-fresh: dated in the future: ${future.visits} visits, ${future.audit} audit entries, ${future.notifications} notifications`);
+    if (!DRY) {
+      await exec(`UPDATE visits SET created_at = NOW() - (((id % 600) + 5) * INTERVAL '1 minute') WHERE created_at > NOW() AND ${simulated}`);
+      await exec(`UPDATE audit_logs SET created_at = NOW() - (((id % 600) + 5) * INTERVAL '1 minute') WHERE created_at > NOW() AND entity = 'Visit'`);
+      await exec(`UPDATE notifications SET created_at = NOW() - (((id % 600) + 5) * INTERVAL '1 minute') WHERE created_at > NOW()`);
+    }
+
+    // 6. undo the availability the engine repeats on every run (kept: the oldest row; never a booked slot, never one a visit uses)
     const dupSlots = await one(
       `SELECT count(*)::int AS n FROM (
          SELECT row_number() OVER (PARTITION BY host_id, office_id, start_time, end_time ORDER BY id) AS rn
