@@ -121,7 +121,11 @@ function portal() {
       // The servers on this machine, through the tunnel (the specific paths first).
       { source: '/gms/__sso', destination: `${backend}/gms/__sso` },
       // DCC: its web part and its API both run on this machine (one container), so the whole path goes through the tunnel.
-      { source: '/dcc/:path*', destination: `${backend}/dcc/:path*` },
+      // DCC serves its home at "/dcc" and answers "/dcc/" with a redirect that removes the slash. A single "/dcc/:path*" rule sent the bare path on as "/dcc/", which looped
+      // forever, and did not match "/dcc/" at all (the platform's own 404, where DCC sends a person after sign-in). So both bare forms go to "/dcc", and the rule below needs a segment.
+      { source: '/dcc', destination: `${backend}/dcc` },
+      { source: '/dcc/', destination: `${backend}/dcc` },
+      { source: '/dcc/:path+', destination: `${backend}/dcc/:path*` },
       { source: '/dms/api/v1/:path*', destination: `${backend}/dms/api/v1/:path*` },
       // The socket.io browser client always asks for "<path>/" (with the slash), which a bare :path* pattern does not match.
       { source: '/dms/socket.io/', destination: `${backend}/dms/socket.io/` },

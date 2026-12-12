@@ -158,7 +158,12 @@ test('DCC is routed under its base path, to its own web port, and the portal for
   assert.ok(conf.includes(`location ~ ^${dcc.basePath}(/|$) {`), 'no location for the base path');
   assert.match(conf, /proxy_set_header Host \$\{PUBLIC_HOST\};[^}]*proxy_pass \$dcc_web;/, 'the host is not pinned to the public address for DCC');
   const deploy = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy-vercel.mjs'), 'utf8');
-  assert.ok(deploy.includes(`source: '${dcc.basePath}/:path*'`), 'the portal does not forward DCC');
+  assert.ok(deploy.includes(`source: '${dcc.basePath}/:path+'`), 'the portal does not forward DCC');
+  // DCC answers "<base>/" with a redirect to "<base>"; a rule that sends the bare path on WITH a slash loops forever, and no rule for "<base>/" is the platform's own 404
+  // (both found live 2026-12-13). Both bare forms must go to the slash-less path.
+  assert.ok(deploy.includes(`source: '${dcc.basePath}', destination: \`\${backend}${dcc.basePath}\``), 'the bare DCC path must be forwarded without a trailing slash');
+  assert.ok(deploy.includes(`source: '${dcc.basePath}/', destination: \`\${backend}${dcc.basePath}\``), 'the bare DCC path with a trailing slash must be forwarded without one');
+  assert.ok(!deploy.includes(`source: '${dcc.basePath}/:path*'`), 'a ":path*" rule sends the bare DCC path on as "<base>/", which loops');
 });
 
 test('DCC has a role the identity provider offers, an edition that is fetched, and a database of its own', () => {
