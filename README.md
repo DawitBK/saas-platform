@@ -12,7 +12,7 @@ visitors ──► portal on Vercel (one address: /sso /dms /gms /dcc, and the f
           sso (identity)  gms (guests)    dms (documents) dcc (governance)  retail · library · martronics · jobpilot (APIs)
           │               │               │ + dms-worker  │
           └───────────────┴───────┬───────┴───────────────┘
-                     postgres 18 · valkey · minio  (+ nightly database backup)
+                     postgres 18 · valkey · minio · clamav · meilisearch  (+ nightly database backup)
 ```
 
 ## Start it
