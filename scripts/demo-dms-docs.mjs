@@ -4,8 +4,7 @@
  * sandbox administrator owns and the dashboard's letter volume counts correspondence, so a demo seeded once decays to zeros.
  * This files the sample documents and registers the sample incoming letters (scripts/lib/demo-dms-docs.mjs) the way a
  * visitor would, in a real browser, through the upload and correspondence forms, so the real pipeline runs: type checks, text extraction, retention class, reference numbers, audit entries. Nothing is
- * written to the database directly. (Antivirus scanning is off in this stack, CLAMAV_ENABLED=false: uploads are recorded as clean
- * without being scanned, and the dashboard's Antivirus dot says so.)
+ * written to the database directly. (Uploads are scanned by the stack's clamav service and indexed by its meilisearch service.)
  *
  *   npm run demo:dms               files what My Files and the incoming letters do not list yet
  *   npm run demo:dms -- --dry-run  only says what it would file

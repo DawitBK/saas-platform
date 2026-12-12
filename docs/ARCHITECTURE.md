@@ -29,6 +29,9 @@ flowchart LR
     dms --- files[("dmsstorage<br/>document files")]
     worker --- files
     minio[("minio<br/>object storage")]
+    dms --> av["clamav<br/>scans every upload"]
+    dms --> ms[("meilisearch<br/>full-text search")]
+    worker --> ms
     backup[backup<br/>pg_dump every 24 h] --> pg
   end
 ```
@@ -41,6 +44,7 @@ flowchart LR
 | `dcc` | Social media governance (DCC): its API and its web part in one container, because the API listens on its own loopback only. Signs in through the identity provider as the client `dcc`; served under `/dcc` | the `dcc-saas` edition, built by `docker/dcc.Dockerfile` |
 | `retail`, `library`, `martronics`, `jobpilot` | Four product apps, each with its own database | their own repositories (`platform.json`, `apps`) |
 | `postgres`, `valkey`, `minio` | Database; cache and queue (the identity provider, the guest system and the document system wait for it to be healthy); object storage | public images, versions pinned in `compose.yml` |
+| `clamav`, `meilisearch` | The document system's antivirus scanner (every upload is scanned; signatures in a volume, kept current by freshclam) and its full-text search engine (the index in a volume). Neither publishes a port | public images, versions pinned in `compose.yml` |
 | `migrate-*`, `provision-dcc` | One-shot jobs that apply each system's migrations before it starts (`provision-dcc` first creates DCC's database and its two roles) | the same image as the system, `restart: 'no'` |
 | `backup` | A dump of every database a minute after start and then every 24 hours; dumps older than `BACKUP_KEEP` days (default 7) are removed | `compose.yml` |
 | `entry` | The only door: nginx routing by path | `docker/entry/default.conf.template` |

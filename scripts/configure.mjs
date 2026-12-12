@@ -55,7 +55,7 @@ const rsa = () => {
 
 // The data plane's passwords: kept if they exist (an existing database cannot change its password by editing a file).
 const infra = readEnvFile(INFRA_ENV);
-for (const key of ['POSTGRES_PASSWORD', 'EDAMS_APP_DB_PASSWORD', 'VALKEY_PASSWORD', 'MINIO_ROOT_PASSWORD']) {
+for (const key of ['POSTGRES_PASSWORD', 'EDAMS_APP_DB_PASSWORD', 'VALKEY_PASSWORD', 'MINIO_ROOT_PASSWORD', 'MEILI_MASTER_KEY']) {
   infra[key] ||= randomBytes(24).toString('base64url');
 }
 infra.PUBLIC_HOST = hostOf(origin);
@@ -287,9 +287,14 @@ const dmsValues = {
   MINIO_SECRET_KEY: infra.MINIO_ROOT_PASSWORD,
   MINIO_USE_SSL: 'false',
   STORAGE_DRIVER: 'minio',
-  SEARCH_ENGINE: 'postgres',
+  // Full-text search and antivirus are services of the stack (compose.yml: meilisearch, clamav), reached by their service names.
+  SEARCH_ENGINE: 'meilisearch',
+  MEILISEARCH_HOST: 'http://meilisearch:7700',
+  MEILISEARCH_MASTER_KEY: infra.MEILI_MASTER_KEY,
   ...smtpFor('dms', 'dms.smtpPlaceholder'),
-  CLAMAV_ENABLED: 'false',
+  CLAMAV_ENABLED: 'true',
+  CLAMAV_HOST: 'clamav',
+  CLAMAV_PORT: '3310',
   ENABLE_QUEUE_WORKERS: 'true',
   ENABLE_OUTBOX_POLLING: 'true',
   ENABLE_API_DOCS: 'false',
