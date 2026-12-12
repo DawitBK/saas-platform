@@ -258,6 +258,34 @@ services:
       <<: *node-health
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:7200/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
+  # Keeps the GMS demo current. The visits were made once, by the product's own simulation engine, and the last is dated that day, so
+  # a month later "Active guests", "Pending approvals" and "Entries today" read zero. This runs the same engine again for the days
+  # since (see scripts/container/gms-demo-fresh.cjs: it closes what an earlier day left open, adds only missing days, and removes the
+  # availability the engine repeats on every run). The product's production API never serves its /simulation routes, which is why
+  # this is an offline job on the same image. Its TZ is GMS's own default BUSINESS_TIMEZONE (Etc/GMT-3; set GMS_BUSINESS_TIMEZONE if that is changed), so "today" is the office's today.
+  gms-demo-fresh:
+    <<: *service
+    image: saas/gms:local
+    pull_policy: never
+    entrypoint: ['sh', '/platform/demo-fresh.sh']
+    command: ['node', '/platform/gms-demo-fresh.cjs']
+    environment:
+      TZ: ${GMS_BUSINESS_TIMEZONE:-Etc/GMT-3}
+    env_file:
+      - ${STATE_DIR:-./.state}/env/gms.env
+    volumes:
+      - ${STATE_DIR:-./.state}/env/gms.env:/app/.env.production:ro
+      - ./scripts/container:/platform:ro
+    # The image's own health check asks the API on its port, and this container serves nothing: left on, it would turn "unhealthy"
+    # and the watchdog would restart it for ever. What it does shows in its log (docker logs saas-hosting-gms-demo-fresh-1).
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-gms:
+        condition: service_completed_successfully
+
   # ---------------------------------------------------------------------------------------------- document system
   migrate-dms:
     image: saas/dms:local
