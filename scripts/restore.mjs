@@ -8,10 +8,10 @@
  * from the dump, so everything written since the backup is lost: stop the services that use it first
  * (npm run compose -- stop sso gms dms dms-worker) and start them again afterwards (npm run up).
  */
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { INFRA_ENV, ENV_FILE, ROOT, compose, mustHaveDocker, mustHaveState } from './lib/platform.mjs';
+import { compose, mustHaveDocker, mustHaveState } from './lib/platform.mjs';
+import { restoreDatabase } from './lib/restore.mjs';
 
 mustHaveDocker();
 mustHaveState();
@@ -27,10 +27,17 @@ if (!/^[a-z0-9_]+$/.test(db)) {
   process.exit(2);
 }
 
-const sql = (text) => compose(['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', text]);
-if (sql(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`).status !== 0 || sql(`CREATE DATABASE ${db}`).status !== 0) process.exit(1);
-const input = fs.openSync(file, 'r');
-const r = spawnSync('docker', ['compose', '--env-file', ENV_FILE, '--env-file', INFRA_ENV, 'exec', '-T', 'postgres', 'pg_restore', '-U', 'postgres', '--no-owner', '-d', db], { cwd: ROOT, stdio: [input, 'inherit', 'inherit'], windowsHide: true });
-fs.closeSync(input);
-console.log(r.status === 0 ? `\nRestored ${db} from ${file}.` : `\npg_restore reported problems (exit ${r.status}); check the output above.`);
-process.exit(r.status ?? 1);
+const r = restoreDatabase({
+  db,
+  open: () => fs.openSync(file, 'r'),
+  close: (fd) => fs.closeSync(fd),
+  run: (args, { input }) => {
+    // Only the reading of the dump's header is captured; everything else prints as it goes.
+    const capture = args.includes('--create');
+    const stdio = [input ?? 'ignore', capture ? 'pipe' : 'inherit', 'inherit'];
+    const res = compose(['exec', '-T', 'postgres', ...args], { stdio });
+    return { status: res.status, stdout: res.stdout?.toString() ?? '' };
+  },
+});
+console.log(r.status === 0 ? `\nRestored ${db} from ${file}.` : `\nThe restore reported problems at "${r.step}" (exit ${r.status}); check the output above.`);
+process.exit(r.status);

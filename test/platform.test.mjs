@@ -12,6 +12,7 @@ import { ROOT, platform } from '../scripts/lib/platform.mjs';
 const SKIP_DIRS = new Set(['node_modules', '.state', '.git', 'sso-saas', 'dms-saas', 'gms-saas', 'dcc-saas', 'apps']);
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git') continue; // a folder in a clone, a file in a worktree
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name) && !entry.name.endsWith('.old-history')) walk(path.join(dir, entry.name), out);
     } else if (!/\.(png|jpg|webp|tgz)$/i.test(entry.name) && entry.name !== 'package-lock.json' && !entry.name.startsWith('.env') || entry.name === '.env.example') {

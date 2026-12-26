@@ -87,7 +87,7 @@ The identity provider asks for the owner's proof before key, licence, platform-s
 | Owner key | `.state/owner/owner-store.key` | The owner's answers and recovery codes cannot be checked: `npm run owner:recover`. |
 | The owner's recovery codes | on paper | No fallback while email is unavailable. |
 | Licence key | `.state/licence/` | `npm run licences:demo` makes a new one. |
-| Databases and object storage | Docker volumes | Restore from `.state/backups` (`npm run restore -- <dump>`), plus `miniodata.tgz` from `npm run backup`. |
+| Databases and object storage | Docker volumes | Restore from `.state/backups` (`npm run restore -- <dump>`), plus `miniodata.tgz`, `dmsstorage.tgz` and `dccdata.tgz` from `npm run backup`. The restore puts back the database's owner, grants and table owners; the roles must already exist (`npm run up` creates them). To rehearse without touching anything, restore under another name: `npm run restore -- <dump> retail_os_rehearsal`, then drop it. |
 | The cloned systems and apps | `sso-saas/`, `dms-saas/`, `gms-saas/`, `apps/*` | `npm run setup` clones them again. |
 | Vercel account and projects | vercel.com | The projects can be recreated; `npm run deploy:vercel` fills them. |
 | The tunnel | Tailscale (`tailscale funnel status`) | Re-run `tailscale funnel --bg <ENTRY_PORT>`; if the public address changes, update `BACKEND_ORIGIN` in `.env`, run `npm run up` and `npm run deploy:vercel -- portal`, and update `DEMO_HEALTH_URL` on the portfolio's Vercel project. |
