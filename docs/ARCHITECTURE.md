@@ -46,7 +46,7 @@ flowchart LR
 | `postgres`, `valkey`, `minio` | Database; cache and queue (the identity provider, the guest system and the document system wait for it to be healthy); object storage | public images, versions pinned in `compose.yml` |
 | `clamav`, `meilisearch` | The document system's antivirus scanner (every upload is scanned; signatures in a volume, kept current by freshclam) and its full-text search engine (the index in a volume). Neither publishes a port | public images, versions pinned in `compose.yml` |
 | `migrate-*`, `provision-dcc` | One-shot jobs that apply each system's migrations before it starts (`provision-dcc` first creates DCC's database and its two roles) | the same image as the system, `restart: 'no'` |
-| `backup` | A dump of every database a minute after start and then every 24 hours; dumps older than `BACKUP_KEEP` days (default 7) are removed | `compose.yml` |
+| `backup` | A dump of every database a minute after start and then every 24 hours; dumps older than `BACKUP_KEEP` days (default 7) are removed, and only after a run in which every dump succeeded | `compose.yml` |
 | `entry` | The only door: nginx routing by path | `docker/entry/default.conf.template` |
 
 `platform.json` is the one place that says which repositories, internal ports and databases exist. `test/platform.test.mjs` checks it against `compose.yml` and the nginx file, so the three cannot drift apart without a failing test.

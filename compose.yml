@@ -128,26 +128,15 @@ services:
   backup:
     <<: *service
     image: postgres:18
-    entrypoint: ['sh', '-c']
-    command:
-      - |
-        # A dump of every database a minute after start, then every 24 hours; dumps older than BACKUP_KEEP days are removed.
-        sleep 60
-        while true; do
-          stamp=$$(date -u +%Y%m%d-%H%M%S)
-          for db in $$(psql -h postgres -U postgres -Atc "select datname from pg_database where not datistemplate and datname <> 'postgres'"); do
-            pg_dump -h postgres -U postgres -Fc "$$db" > "/backups/$$stamp-$$db.dump" || echo "backup of $$db failed"
-          done
-          find /backups -name '*.dump' -mtime +$${BACKUP_KEEP:-7} -delete
-          echo "backup $$stamp done"
-          sleep 86400
-        done
+    # A dump of every database a minute after start, then every 24 hours; old dumps are removed only after a complete run.
+    entrypoint: ['sh', '/platform/nightly-backup.sh']
     environment:
       TZ: ${TZ:-UTC}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
     volumes:
       - ${STATE_DIR:-./.state}/backups:/backups
+      - ./scripts/container/nightly-backup.sh:/platform/nightly-backup.sh:ro
     depends_on:
       postgres:
         condition: service_healthy

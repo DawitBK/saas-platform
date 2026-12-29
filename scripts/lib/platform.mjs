@@ -62,6 +62,8 @@ export function compose(args, { stdio = 'inherit', env = {}, input } = {}) {
     stdio,
     input,
     encoding: stdio === 'pipe' ? 'utf8' : undefined,
+    // A captured header of a large schema must not be cut off.
+    maxBuffer: 256 * 1024 * 1024,
     env: { ...process.env, STATE_DIR: STATE_REL, ...env },
     windowsHide: true,
   });
