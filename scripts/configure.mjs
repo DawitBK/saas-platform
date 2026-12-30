@@ -294,6 +294,10 @@ const dmsValues = {
   ...smtpFor('dms', 'dms.smtpPlaceholder'),
   CLAMAV_ENABLED: 'true',
   CLAMAV_HOST: 'clamav',
+  // Search by meaning: the embeddings service of the stack (compose.yml), by its service name. A single-label host is a private address.
+  RAG_ENABLED: 'true',
+  EMBEDDINGS_URL: 'http://embeddings:11434/v1',
+  EMBEDDINGS_MODEL: 'bge-m3',
   CLAMAV_PORT: '3310',
   ENABLE_QUEUE_WORKERS: 'true',
   ENABLE_OUTBOX_POLLING: 'true',
@@ -327,7 +331,10 @@ const dmsValues = {
   DEV_JWT_AUDIENCE: null,
   TRUST_PROXY: '1',
 };
-build(tpl('dms-saas', 'backend', '.env.example'), dmsValues, path.join(ENV_DIR, 'dms.env'));
+// The answering model's key is optional and read from .env (never committed): DMS_GROQ_API_KEY. It goes into dms.env only, which is read
+// by the DMS API and its worker; the migration job, the other systems and every log never see it. Empty or missing: the AI features say so.
+const dmsAiValues = s.DMS_GROQ_API_KEY ? { GROQ_API_KEY: s.DMS_GROQ_API_KEY } : {};
+build(tpl('dms-saas', 'backend', '.env.example'), { ...dmsValues, ...dmsAiValues }, path.join(ENV_DIR, 'dms.env'));
 // The migration job connects as the database owner (it creates tables and row-level-security policies); the app never gets that login.
 build(tpl('dms-saas', 'backend', '.env.example'), { ...dmsValues, DB_USER: 'postgres', DB_PASSWORD: infra.POSTGRES_PASSWORD }, path.join(ENV_DIR, 'dms-migrate.env'));
 

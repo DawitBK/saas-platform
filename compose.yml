@@ -125,6 +125,40 @@ services:
       timeout: 5s
       retries: 20
 
+  # The document system's search by meaning. DMS sends the text of every document it can read to this model (bge-m3, run by Ollama on the
+  # CPU) and keeps the vectors in its own database; a question is answered from the passages whose meaning is closest. It is a service of
+  # the stack on purpose: DMS refuses an embeddings address that is not a private one, because the full text of documents goes to it.
+  # Reachable only inside the platform's network. Memory is capped; the model is about 1.2 GB on disk and is loaded on first use.
+  embeddings:
+    <<: *service
+    image: ollama/ollama:0.40.25
+    environment:
+      TZ: ${TZ:-UTC}
+      OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+    volumes:
+      - ollamadata:/root/.ollama
+    mem_limit: 3g
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  # Downloads the model into the volume once (a second run finds it and does nothing). DMS does not wait for it: until the model is there,
+  # search by words works and search by meaning reports itself unavailable, then it starts by itself.
+  embeddings-model:
+    image: ollama/ollama:0.40.25
+    pull_policy: if_not_present
+    entrypoint: ['ollama', 'pull', 'bge-m3']
+    environment:
+      OLLAMA_HOST: http://embeddings:11434
+    restart: 'no'
+    depends_on:
+      embeddings:
+        condition: service_healthy
+
   backup:
     <<: *service
     image: postgres:18
@@ -578,5 +612,6 @@ volumes:
   miniodata:
   clamavdata:
   meilidata:
+  ollamadata:
   dmsstorage:
   dccdata:

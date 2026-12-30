@@ -93,7 +93,7 @@ test('internal ports in platform.json match the services', { skip: cfg ? false :
 
 test('every long-running service restarts by itself', { skip: cfg ? false : 'docker is not available' }, () => {
   for (const [name, svc] of Object.entries(cfg.services)) {
-    if (/^(migrate|provision)-/.test(name) || name === 'sso-tools') continue;
+    if (/^(migrate|provision)-/.test(name) || name === 'sso-tools' || name === 'embeddings-model') continue;
     assert.equal(svc.restart, 'unless-stopped', `${name} has no restart policy`);
   }
 });
@@ -220,6 +220,30 @@ test('DMS has the antivirus scanner and the search engine it was built for, as s
   assert.match(cfgSrc, /CLAMAV_HOST: 'clamav'/);
   assert.equal(meilisearch.environment.MEILI_ENV, 'production');
   assert.match(String(meilisearch.environment.MEILI_MASTER_KEY), /\S{16,}/, 'a production Meilisearch refuses a master key shorter than 16 bytes');
+});
+
+test('DMS has a search-by-meaning model as a private service of the stack, and the answering key is optional and reaches only the DMS services', { skip: cfg ? false : 'docker is not available' }, () => {
+  const { embeddings, dms } = cfg.services;
+  const loader = cfg.services['embeddings-model'];
+  assert.ok(embeddings && loader, 'the embeddings service and the one-shot that downloads its model must exist');
+  assert.ok(!(embeddings.ports ?? []).length, 'the embeddings service must not publish a port: the text of documents is sent to it');
+  assert.match(embeddings.image, /^ollama\/ollama:\d+\.\d+\.\d+$/, 'pin an exact version, never latest');
+  assert.ok(embeddings.mem_limit && embeddings.healthcheck && !embeddings.healthcheck.disable, 'a memory cap and a health check');
+  assert.ok(embeddings.volumes.some((v) => v.type === 'volume'), 'the model lives in a volume, so a restart does not download it again');
+  assert.equal(loader.restart, 'no');
+  assert.deepEqual(loader.entrypoint.slice(-1), ['bge-m3']);
+  assert.equal(loader.depends_on.embeddings.condition, 'service_healthy');
+  assert.ok(!dms.depends_on['embeddings-model'], 'DMS must not wait for the model download: words search works without it');
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'configure.mjs'), 'utf8');
+  assert.ok(cfgSrc.includes("EMBEDDINGS_URL: 'http://embeddings:11434/v1'"), 'DMS must reach the service by its compose name (a single-label host counts as private)');
+  assert.match(cfgSrc, /EMBEDDINGS_MODEL: 'bge-m3'/);
+  // The key: read from .env, optional, written to the DMS services' file only.
+  assert.match(cfgSrc, /const dmsAiValues = s\.DMS_GROQ_API_KEY \?/, 'the key comes from .env and is optional');
+  assert.ok(cfgSrc.includes("{ ...dmsValues, ...dmsAiValues }, path.join(ENV_DIR, 'dms.env')"), 'the key goes into dms.env');
+  assert.ok(!/dmsAiValues[^\n]*dms-migrate/.test(cfgSrc), 'the migration job never gets the key');
+  assert.equal(cfgSrc.split('dmsAiValues').length - 1, 2, 'the key value is used in exactly one place besides its definition');
+  const example = fs.readFileSync(path.join(ROOT, '.env.example'), 'utf8');
+  assert.match(example, /^DMS_GROQ_API_KEY=$/m, '.env.example documents the setting and ships it empty');
 });
 
 test('the GMS demo is carried forward by a service of its own, in the office time zone, on the GMS image', { skip: cfg ? false : 'docker is not available' }, () => {

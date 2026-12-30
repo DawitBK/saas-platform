@@ -32,6 +32,8 @@ flowchart LR
     dms --> av["clamav<br/>scans every upload"]
     dms --> ms[("meilisearch<br/>full-text search")]
     worker --> ms
+    dms --> emb["embeddings<br/>search by meaning (bge-m3)"]
+    worker --> emb
     backup[backup<br/>pg_dump every 24 h] --> pg
   end
 ```
@@ -45,6 +47,7 @@ flowchart LR
 | `retail`, `library`, `martronics`, `jobpilot` | Four product apps, each with its own database | their own repositories (`platform.json`, `apps`) |
 | `postgres`, `valkey`, `minio` | Database; cache and queue (the identity provider, the guest system and the document system wait for it to be healthy); object storage | public images, versions pinned in `compose.yml` |
 | `clamav`, `meilisearch` | The document system's antivirus scanner (every upload is scanned; signatures in a volume, kept current by freshclam) and its full-text search engine (the index in a volume). Neither publishes a port | public images, versions pinned in `compose.yml` |
+| `embeddings`, `embeddings-model` | The model that lets DMS search by meaning: `embeddings` runs Ollama (version pinned) with no published port, because the text of documents is sent to it; `embeddings-model` is a one-shot job that downloads `bge-m3` into the `ollamadata` volume (about 1.2 GB, once). DMS reaches it by its service name and does not wait for the download: without it, search by words works as before | public image `ollama/ollama`, version pinned in `compose.yml` |
 | `migrate-*`, `provision-dcc` | One-shot jobs that apply each system's migrations before it starts (`provision-dcc` first creates DCC's database and its two roles) | the same image as the system, `restart: 'no'` |
 | `backup` | A dump of every database a minute after start and then every 24 hours; dumps older than `BACKUP_KEEP` days (default 7) are removed, and only after a run in which every dump succeeded | `compose.yml` |
 | `entry` | The only door: nginx routing by path | `docker/entry/default.conf.template` |
