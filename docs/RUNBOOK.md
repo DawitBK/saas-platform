@@ -11,6 +11,7 @@ Everyday operation, what to do when something breaks, and what lives only on thi
 | Read what a service says | `npm run logs -- sso` (or `gms`, `dms`, `retail`, `entry`, `postgres`, ...) |
 | Restart one service | `npm run restart -- sso` |
 | Update after a `git pull` in a system or app | `npm run up` (rebuilds what changed, migrates, restarts) |
+| Update what visitors see of the identity, guest and document systems | `npm run up` rebuilds only the backends in Docker. The web parts of SSO, GMS and DMS are separate Vercel projects: also run `npm run deploy:vercel -- frontends --only dms` (or `sso`, `gms`). On 2026-12-30 the DMS backend was rebuilt and the web part was not, so the Search page lacked the "Inside your documents" panel until it was redeployed |
 | Stop everything | `npm run down` (data is kept in Docker volumes) |
 | Put the public demo login back to a known state | `npm run seed:visitor` |
 | Fill Retail OS with six months of connected demo trading | `npm run seed:retail` (repeatable; see "Retail OS demo data" below) |
