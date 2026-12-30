@@ -15,6 +15,8 @@ COPY portal/frontend/package.json portal/frontend/
 RUN npm ci
 COPY tsconfig.base.json ./
 COPY portal/ portal/
+# The seed and the maintenance tools load the destructive-script guard from scripts/db at run time (portal/backend/src/platform/database/seed.ts).
+COPY scripts/db/guard-lib.cjs scripts/db/guard-lib.cjs
 ARG DCC_WEB_BASE_PATH=/dcc
 ARG DCC_API_INTERNAL_URL=http://127.0.0.1:7716
 ENV DCC_WEB_BASE_PATH=$DCC_WEB_BASE_PATH \

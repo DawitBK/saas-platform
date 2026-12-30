@@ -13,4 +13,5 @@ docs
 infra
 operational-engine
 scripts
+!scripts/db/guard-lib.cjs
 *.md

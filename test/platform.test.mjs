@@ -380,3 +380,23 @@ test('no file holds an unresolved merge conflict', () => {
   }
   assert.deepEqual(hits, [], `unresolved conflict markers in: ${hits.join(', ')}`);
 });
+
+test('the DCC image carries every script its compiled code loads from outside portal/', () => {
+  const dockerfile = fs.readFileSync(path.join(ROOT, 'docker', 'dcc.Dockerfile'), 'utf8');
+  const src = path.join(ROOT, 'dcc-saas', 'portal', 'backend', 'src');
+  if (!fs.existsSync(src)) return; // the dcc-saas edition is not checked out here
+  const wanted = new Set();
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.ts')) {
+        for (const m of fs.readFileSync(full, 'utf8').matchAll(/resolve\(root,\s*'scripts',\s*'([^']+)',\s*'([^']+)'\)/g)) wanted.add(`scripts/${m[1]}/${m[2]}`);
+      }
+    }
+  };
+  walk(src);
+  const ignore = fs.readFileSync(path.join(ROOT, 'docker', 'dcc.Dockerfile.dockerignore'), 'utf8');
+  for (const file of wanted) assert.ok(ignore.includes(`!${file}`), `docker/dcc.Dockerfile.dockerignore ignores scripts, so it must let ${file} through with a line starting with an exclamation mark`);
+  for (const file of wanted) assert.ok(dockerfile.includes(`COPY ${file} `), `docker/dcc.Dockerfile must COPY ${file}: the seed and the tools load it when they run (it was missing on 2026-12-30 and the migration job crashed)`);
+});
