@@ -1,5 +1,6 @@
 // Guards the promises this repository makes: it is self-contained, nothing names a machine or the employer's system,
 // and compose.yml, platform.json and the nginx entry agree about the services.
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,12 +25,17 @@ function walk(dir, out = []) {
 // This file lists the forbidden words, so it cannot be scanned for them.
 const files = walk(ROOT).filter((f) => !f.endsWith(`${path.sep}.env`) && f !== fileURLToPath(import.meta.url));
 
+// The employer's name as a hash: written out, this check would be the one file that publishes it.
+const EMPLOYER = 'adaed0bbdec281f55bc3332b7dc426f443a6ddd6ef9a050e5240ca60082d53c7';
+const sha256 = (word) => createHash('sha256').update(word).digest('hex');
+
 test('no file names a machine, a user, a drive or the employer system', () => {
-  const forbidden = [/C:[\\/]Users/i, /\\Users\\[a-z]/i, /\/Users\/[a-z]/i, /kerchanshe/i, /DAWIT-WORKSPACE/i, /\bB:\\/];
+  const forbidden = [/C:[\\/]Users/i, /\\Users\\[a-z]/i, /\/Users\/[a-z]/i, /DAWIT-WORKSPACE/i, /\bB:\\/];
   const hits = [];
   for (const f of files) {
     const text = fs.readFileSync(f, 'utf8');
     for (const re of forbidden) if (re.test(text)) hits.push(`${path.relative(ROOT, f)} matches ${re}`);
+    if (new Set(text.toLowerCase().match(/[a-z]{4,}/g)).values().some((w) => sha256(w) === EMPLOYER)) hits.push(`${path.relative(ROOT, f)} names the employer`);
   }
   assert.deepEqual(hits, []);
 });
