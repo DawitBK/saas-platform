@@ -166,6 +166,8 @@ build(
   tpl('sso-saas', 'backend', '.env.production.example'),
   {
     NODE_ENV: 'production',
+    // Every service here has `restart: unless-stopped`, so System health need not warn that nothing restarts the process.
+    RESTARTED_BY: 'Docker',
     PORT: String(P.sso),
     // The container's own network is the boundary; the services default to loopback, which no other container could reach.
     HOST: '0.0.0.0',
