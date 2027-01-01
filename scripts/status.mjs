@@ -6,9 +6,10 @@
  *
  * Reads Docker's own view (container state and health) and then asks the entry for the three things a visitor depends on: the
  * entry itself, the identity provider through it, and the identity provider's published sign-in document (its issuer must be the
- * public address, or every sign-in would fail).
+ * public address, or every sign-in would fail). When MOS_ORIGIN is set in .env it also asks MOS, which runs from its own repository.
  */
 import { compose, mustHaveDocker, mustHaveState, settings } from './lib/platform.mjs';
+import { mosProbes, mosVerdicts } from './lib/mos.mjs';
 
 mustHaveDocker();
 mustHaveState();
@@ -56,5 +57,23 @@ await probe('sign-in document', `http://127.0.0.1:${entryPort}/sso-backend/.well
   const want = `${(s.PUBLIC_ORIGIN ?? '').replace(/\/+$/, '')}/sso`;
   return issuer === want ? true : `issuer is ${issuer}, expected ${want}`;
 });
+
+const mos = mosProbes(s);
+if (mos) {
+  const ask = async (url) => {
+    try {
+      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      await res.body?.cancel();
+      return { status: res.status, location: res.headers.get('location') };
+    } catch (e) {
+      return { error: e.cause?.code ?? e.message };
+    }
+  };
+  const [here, outside] = await Promise.all([ask(mos.here), ask(mos.public)]);
+  for (const v of mosVerdicts({ here, outside, issuer: `${(s.PUBLIC_ORIGIN ?? '').replace(/\/+$/, '')}/sso` })) {
+    console.log(`${v.ok ? 'ok  ' : 'FAIL'} ${v.label.padEnd(18)} ${v.what}${v.hint ? `\n       -> ${v.hint}` : ''}`);
+    if (!v.ok) bad += 1;
+  }
+}
 console.log(bad ? `\n${bad} problem(s). Logs: npm run logs` : '\nAll good.');
 process.exit(bad ? 1 : 0);

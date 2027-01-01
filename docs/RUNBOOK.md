@@ -71,6 +71,14 @@ The portfolio asks a small status function on Vercel whether the platform answer
 
 Note that this machine reaches its own public address over the local network, so a check run on this machine can pass while the internet cannot reach you (this is exactly what the table's second row looks like from here). The portfolio's status function and `npm run smoke` test from outside.
 
+## MOS does not open (the browser shows its own error page)
+
+MOS runs from its own repository (`mos-odoo`), so `npm run up` does not start it and the watchdog does not watch it. When it is down, the tunnel answers an empty 502 and Chrome shows `ERR_HTTP_RESPONSE_CODE_FAILURE`. `npm run status` asks MOS too when `MOS_ORIGIN` is set and says which of these it is:
+
+1. Nothing answers on this machine: in the `mos-odoo` folder, `docker compose --env-file <its env file> up -d`. A container stopped by hand stays stopped after a restart of Docker.
+2. It answers here but not from outside: `tailscale funnel status`, and compare the port with `MOS_ODOO_PORT` (default 8069).
+3. It answers with an error after its code was updated: `tools/upgrade.sh <env file> <backup folder>` in the `mos-odoo` folder. New code on a database that was not upgraded breaks the sign-in.
+
 ## Sign-in says "not licensed" (403 LICENSE_REQUIRED)
 
 In production mode every system is unusable until it holds a valid licence. On this demo platform: `npm run licences:demo` (once), then `npm run up`. A real deployment gets its licences from the owner through the identity provider's console (with owner verification) or by signing offline; `licences:demo` is for a sandbox only and says so in every record it writes.
